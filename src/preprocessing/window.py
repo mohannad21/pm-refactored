@@ -1,5 +1,5 @@
-from pm.core.stages import Stage
-from pm.core.logging import get_logger
+from src.core.stages import Stage
+from src.core.logging import get_logger
 log = get_logger("WindowStage")
 
 class WindowStage(Stage):

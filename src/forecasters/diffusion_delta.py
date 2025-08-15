@@ -1,4 +1,4 @@
-from pm.core.registry import register_forecaster
+from src.core.registry import register_forecaster
 @register_forecaster("diffusion_delta")
 class DiffusionDelta:
     def __init__(self, cfg): self.cfg = cfg

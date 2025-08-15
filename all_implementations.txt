@@ -83,16 +83,16 @@ if __name__ == "__main__":
 ================================================================================
 
 ================================================================================
-# FILE: pm\cli\pm.py
+# FILE: pm\cli\src.py
 ================================================================================
 import typer
 from src.core.config import ProjectCfg
 from src.core.io import ArtifactStore
 from src.core.stages import run_stages
-from src.pipeline.parse import ParseStage
-from src.pipeline.split import SplitStage
-from src.pipeline.normalize import NormalizeStage
-from src.pipeline.window import WindowStage
+from src.preprocessing.parse import ParseStage
+from src.preprocessing.split import SplitStage
+from src.preprocessing.normalize import NormalizeStage
+from src.preprocessing.window import WindowStage
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 
@@ -265,8 +265,8 @@ def run_stages(stages) -> None:
 ================================================================================
 # FILE: pm\encoders\vae.py
 ================================================================================
-from pm.core.registry import register_encoder
-from pm.core.logging import get_logger
+from src.core.registry import register_encoder
+from src.core.logging import get_logger
 log = get_logger("VAE")
 
 @register_encoder("vae")
@@ -286,7 +286,7 @@ class VAEEncoder:
 ================================================================================
 # FILE: pm\forecasters\diffusion_delta.py
 ================================================================================
-from pm.core.registry import register_forecaster
+from src.core.registry import register_forecaster
 @register_forecaster("diffusion_delta")
 class DiffusionDelta:
     def __init__(self, cfg): self.cfg = cfg
@@ -304,8 +304,8 @@ class DiffusionDelta:
 ================================================================================
 # FILE: pm\preprocessing\normalize.py
 ================================================================================
-from pm.core.stages import Stage
-from pm.core.logging import get_logger
+from src.core.stages import Stage
+from src.core.logging import get_logger
 log = get_logger("NormalizeStage")
 
 class NormalizeStage(Stage):
@@ -319,8 +319,8 @@ class NormalizeStage(Stage):
 ================================================================================
 # FILE: pm\preprocessing\parse.py
 ================================================================================
-from pm.core.stages import Stage
-from pm.core.logging import get_logger
+from src.core.stages import Stage
+from src.core.logging import get_logger
 log = get_logger("ParseStage")
 
 class ParseStage(Stage):
@@ -336,8 +336,8 @@ class ParseStage(Stage):
 ================================================================================
 # FILE: pm\preprocessing\split.py
 ================================================================================
-from pm.core.stages import Stage
-from pm.core.logging import get_logger
+from src.core.stages import Stage
+from src.core.logging import get_logger
 log = get_logger("SplitStage")
 
 class SplitStage(Stage):
@@ -351,8 +351,8 @@ class SplitStage(Stage):
 ================================================================================
 # FILE: pm\preprocessing\window.py
 ================================================================================
-from pm.core.stages import Stage
-from pm.core.logging import get_logger
+from src.core.stages import Stage
+from src.core.logging import get_logger
 log = get_logger("WindowStage")
 
 class WindowStage(Stage):
@@ -374,7 +374,7 @@ class WindowStage(Stage):
 ================================================================================
 # FILE: pm\scoring\boundary_conformal.py
 ================================================================================
-from pm.core.registry import register_scorer
+from src.core.registry import register_scorer
 @register_scorer("boundary_conformal")
 class BoundaryConformal:
     def __init__(self, cfg): self.cfg = cfg

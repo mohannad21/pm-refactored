@@ -1,5 +1,5 @@
-from pm.core.registry import register_encoder
-from pm.core.logging import get_logger
+from src.core.registry import register_encoder
+from src.core.logging import get_logger
 log = get_logger("VAE")
 
 @register_encoder("vae")

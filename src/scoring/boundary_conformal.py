@@ -1,4 +1,4 @@
-from pm.core.registry import register_scorer
+from src.core.registry import register_scorer
 @register_scorer("boundary_conformal")
 class BoundaryConformal:
     def __init__(self, cfg): self.cfg = cfg
