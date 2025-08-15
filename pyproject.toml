@@ -3,11 +3,10 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pm-refactored"       # distro name can stay
+name = "pm-refactored"
 version = "0.1.0"
+description = "Predictive maintenance toolkit (refactor)"
+requires-python = ">=3.10"
 
 [tool.setuptools]
-packages = ["src"]           # <-- publish the 'src' package
-
-[tool.setuptools.packages.find]
-include = ["src*"]           # include 'src' and subpackages
+packages = ["src"]   # <-- exactly one declaration method; remove any find/duplicates
