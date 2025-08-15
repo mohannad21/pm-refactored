@@ -1,4 +1,4 @@
-# src/trainers/vae_trainer.py
+﻿# src/trainers/vae_trainer.py
 import os, json, math, argparse, random
 import numpy as np
 import torch
@@ -255,10 +255,11 @@ def train(cfg: dict):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default="configs/turbofan.yaml")
+    ap.add_argument("--config", default="projects/TURBOFAN/config.yaml")
     args = ap.parse_args()
     cfg = read_yaml(args.config)
     train(cfg)
 
 if __name__ == "__main__":
     main()
+

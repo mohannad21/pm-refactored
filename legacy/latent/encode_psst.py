@@ -1,4 +1,4 @@
-# src/latent/encode_psst.py
+﻿# src/latent/encode_psst.py
 from __future__ import annotations
 import os
 import numpy as np
@@ -186,10 +186,11 @@ def run(cfg: dict):
 def main():
     import argparse, sys
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default="configs/turbofan.yaml")
+    ap.add_argument("--config", default="projects/TURBOFAN/config.yaml")
     args = ap.parse_args()
     cfg = read_yaml(args.config)
     run(cfg)
 
 if __name__ == "__main__":
     main()
+

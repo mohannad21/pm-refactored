@@ -1,0 +1,397 @@
+# Project Implementation Dump
+# Root: C:\Users\Mohannad\pm-refactored
+# Generated: 2025-08-16T00:14:13
+# Files included: 25
+# Excluded directories: venv, legacy, .venv
+
+
+================================================================================
+# FILE: concat_impl.py
+================================================================================
+#!/usr/bin/env python3
+"""
+Concatenate all .py files in a project into a single file.
+
+- Recursively walks the project directory.
+- Skips 'venv' and '.venv' directories.
+- Includes only files ending with '.py'.
+- Writes a header with the file's relative path before each file's content.
+"""
+
+import argparse
+import os
+from datetime import datetime
+
+def find_python_files(root, exclude_dirs):
+    root = os.path.abspath(root)
+    for dirpath, dirnames, filenames in os.walk(root):
+        # prune excluded dirs in-place
+        dirnames[:] = [d for d in dirnames if d not in exclude_dirs]
+        for fname in sorted(filenames):
+            if fname.endswith(".py"):
+                yield os.path.join(dirpath, fname)
+
+def dump_files(root, output, exclude_dirs):
+    files = sorted(find_python_files(root, exclude_dirs))
+    root_abs = os.path.abspath(root)
+    with open(output, "w", encoding="utf-8", errors="replace") as out:
+        out.write("# Project Implementation Dump\n")
+        out.write(f"# Root: {root_abs}\n")
+        out.write(f"# Generated: {datetime.now().isoformat(timespec='seconds')}\n")
+        out.write(f"# Files included: {len(files)}\n")
+        out.write("# Excluded directories: " + ", ".join(exclude_dirs) + "\n\n")
+
+        for path in files:
+            rel = os.path.relpath(path, root_abs)
+            out.write("\n" + "=" * 80 + "\n")
+            out.write(f"# FILE: {rel}\n")
+            out.write("=" * 80 + "\n")
+            try:
+                with open(path, "r", encoding="utf-8", errors="replace") as src:
+                    out.write(src.read())
+                    if not out.tell() or not out.seek:  # harmless guard
+                        pass
+            except Exception as e:
+                out.write(f"\n# [ERROR] Could not read file: {e}\n")
+
+    return files
+
+def main():
+    parser = argparse.ArgumentParser(description="Create a single file with all Python implementations in a project.")
+    parser.add_argument("--root", default=".", help="Project root to scan (default: current directory).")
+    parser.add_argument("--output", default="all_implementations.txt", help="Output file path (default: all_implementations.txt).")
+    parser.add_argument(
+        "--exclude-dirs",
+        nargs="*",
+        default=["venv", ".venv", "legacy"],
+        help="Directory names to exclude (default: venv .venv).",
+    )
+    args = parser.parse_args()
+
+    files = dump_files(args.root, args.output, set(args.exclude_dirs))
+    print(f"Done. Wrote {len(files)} file(s) to: {os.path.abspath(args.output)}")
+
+if __name__ == "__main__":
+    main()
+
+================================================================================
+# FILE: pm\__init__.py
+================================================================================
+
+================================================================================
+# FILE: pm\cli\__init__.py
+================================================================================
+
+================================================================================
+# FILE: pm\cli\pm.py
+================================================================================
+import typer
+from src.core.config import ProjectCfg
+from src.core.io import ArtifactStore
+from src.core.stages import run_stages
+from src.pipeline.parse import ParseStage
+from src.pipeline.split import SplitStage
+from src.pipeline.normalize import NormalizeStage
+from src.pipeline.window import WindowStage
+
+app = typer.Typer(add_completion=False, no_args_is_help=True)
+
+@app.command()
+def pipeline(config: str = "projects/TORBOFAN/configs.yaml", root: str = "."):
+    cfg = ProjectCfg.from_yaml(config)
+    store = ArtifactStore(root, cfg.paths.model_dump())
+    run_stages([ParseStage(cfg, store),
+                SplitStage(cfg, store),
+                NormalizeStage(cfg, store),
+                WindowStage(cfg, store)])
+
+if __name__ == "__main__":
+    app()
+
+================================================================================
+# FILE: pm\core\__init__.py
+================================================================================
+
+================================================================================
+# FILE: pm\core\config.py
+================================================================================
+from __future__ import annotations
+from typing import Optional, Dict, Any
+from pydantic import BaseModel, Field
+import yaml
+from pathlib import Path
+
+class PathsCfg(BaseModel):
+    raw: str
+    parsed: str
+    processed: str
+    normalized: str
+    windows: str
+    plots: str
+    scalers: str = Field("outputs/models")
+    boundary_models: str = Field("outputs/risk")
+
+class BoundaryCfg(BaseModel):
+    alpha: float = 0.2
+    cal_fraction: float = 0.2
+    seed: int = 42
+
+class SmoothingCfg(BaseModel):
+    enabled: bool = False
+    method: str = "moving_average"
+    window: int = 5
+    center: bool = True
+
+class DiffusionCfg(BaseModel):
+    H: int = 8
+    gamma: float = 0.85
+    epochs: int = 10
+    batch: int = 64
+    lr: float = 3e-4
+    weight_decay: float = 0.05
+
+class ProjectCfg(BaseModel):
+    dataset_name: str = "turbofan"
+    paths: PathsCfg
+    parsing: Optional[Dict[str, Any]] = None
+    boundary: BoundaryCfg = BoundaryCfg()
+    smoothing: SmoothingCfg = SmoothingCfg()
+    diffusion: Optional[DiffusionCfg] = None
+
+    @staticmethod
+    def from_yaml(path: str | Path) -> "ProjectCfg":
+        data = yaml.safe_load(Path(path).read_text()) or {}
+        return ProjectCfg(**data)
+
+================================================================================
+# FILE: pm\core\io.py
+================================================================================
+from __future__ import annotations
+import os, tempfile, shutil
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict
+from src.core.logging import get_logger
+
+log = get_logger("ArtifactStore")
+
+@dataclass
+class Paths:
+    raw: str
+    parsed: str
+    processed: str
+    normalized: str
+    windows: str
+    plots: str
+    scalers: str
+    boundary_models: str
+
+class ArtifactStore:
+    def __init__(self, root: str, paths: Dict[str, str]):
+        self.root = Path(root)
+        self.paths = {k: self.root / v for k, v in paths.items()}
+        for p in self.paths.values():
+            p.mkdir(parents=True, exist_ok=True)
+
+    def p(self, key: str) -> Path:
+        return self.paths[key]
+
+    @staticmethod
+    def _atomic_write(tmp_dir: Path, dest: Path, write_fn):
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=tmp_dir, delete=False) as tf:
+            tmp = Path(tf.name)
+        write_fn(tmp)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(tmp), str(dest))
+
+================================================================================
+# FILE: pm\core\logging.py
+================================================================================
+import logging, datetime
+
+def get_logger(name: str) -> logging.Logger:
+    logger = logging.getLogger(name)
+    if logger.handlers:  # already configured
+        return logger
+    logger.setLevel(logging.INFO)
+    h = logging.StreamHandler()
+    fmt = "[%(asctime)s] %(levelname)s | %(name)s | %(message)s"
+    h.setFormatter(logging.Formatter(fmt=fmt, datefmt="%Y-%m-%d %H:%M:%S"))
+    logger.addHandler(h)
+    return logger
+
+================================================================================
+# FILE: pm\core\registry.py
+================================================================================
+ENCODERS = {}
+FORECASTERS = {}
+SCORERS = {}
+REDUCERS = {}
+
+def register(registry, name):
+    def _inner(cls):
+        registry[name] = cls
+        return cls
+    return _inner
+
+register_encoder   = lambda name: register(ENCODERS, name)
+register_forecaster= lambda name: register(FORECASTERS, name)
+register_scorer    = lambda name: register(SCORERS, name)
+register_reducer   = lambda name: register(REDUCERS, name)
+
+================================================================================
+# FILE: pm\core\stages.py
+================================================================================
+from __future__ import annotations
+from abc import ABC, abstractmethod
+from src.core.logging import get_logger
+log = get_logger("Stage")
+
+class Stage(ABC):
+    def __init__(self, cfg, store): self.cfg, self.store = cfg, store
+    @abstractmethod
+    def run(self) -> None: ...
+
+def run_stages(stages) -> None:
+    for s in stages:
+        log.info(f"▶ Running stage: {s.__class__.__name__}")
+        s.run()
+
+================================================================================
+# FILE: pm\encoders\__init__.py
+================================================================================
+
+================================================================================
+# FILE: pm\encoders\vae.py
+================================================================================
+from pm.core.registry import register_encoder
+from pm.core.logging import get_logger
+log = get_logger("VAE")
+
+@register_encoder("vae")
+class VAEEncoder:
+    def __init__(self, cfg): self.cfg = cfg
+    def fit(self, windows_dir: str, out_dir: str):
+        from legacy.trainers.vae_trainer import train
+        train(config=self.cfg.model_dump(), windows_dir=windows_dir, out_dir=out_dir)
+    def encode(self, windows_dir: str, out_dir: str):
+        from legacy.latent.encode_to_latent import run as encode_latent
+        encode_latent(config=self.cfg.model_dump(), windows_dir=windows_dir, out_dir=out_dir)
+
+================================================================================
+# FILE: pm\forecasters\__init__.py
+================================================================================
+
+================================================================================
+# FILE: pm\forecasters\diffusion_delta.py
+================================================================================
+from pm.core.registry import register_forecaster
+@register_forecaster("diffusion_delta")
+class DiffusionDelta:
+    def __init__(self, cfg): self.cfg = cfg
+    def fit(self, windows_dir: str, out_dir: str):
+        from legacy.generators.diffusion.trainer import train
+        train(config=self.cfg.model_dump(), windows_dir=windows_dir, out_dir=out_dir)
+    def sample(self, windows_dir: str, out_dir: str):
+        from legacy.generators.diffusion.sample import generate_paths_for_engine
+        generate_paths_for_engine(config=self.cfg.model_dump(), windows_dir=windows_dir, out_dir=out_dir)
+
+================================================================================
+# FILE: pm\preprocessing\__init__.py
+================================================================================
+
+================================================================================
+# FILE: pm\preprocessing\normalize.py
+================================================================================
+from pm.core.stages import Stage
+from pm.core.logging import get_logger
+log = get_logger("NormalizeStage")
+
+class NormalizeStage(Stage):
+    def run(self) -> None:
+        from legacy.data_preprocessing.normalize import normalize_all
+        processed = str(self.store.p("processed"))
+        normalized = str(self.store.p("normalized"))
+        normalize_all(processed, normalized, config=self.cfg.model_dump())
+        log.info("Normalization completed.")
+
+================================================================================
+# FILE: pm\preprocessing\parse.py
+================================================================================
+from pm.core.stages import Stage
+from pm.core.logging import get_logger
+log = get_logger("ParseStage")
+
+class ParseStage(Stage):
+    def run(self) -> None:
+        # defer to legacy implementation
+        from legacy.data_preprocessing.parse import parse_all
+        raw   = str(self.store.p("raw"))
+        parsed= str(self.store.p("parsed"))
+        cfg   = self.cfg.model_dump()
+        parse_all(raw, parsed, cfg)
+        log.info("Parsing completed.")
+
+================================================================================
+# FILE: pm\preprocessing\split.py
+================================================================================
+from pm.core.stages import Stage
+from pm.core.logging import get_logger
+log = get_logger("SplitStage")
+
+class SplitStage(Stage):
+    def run(self) -> None:
+        from legacy.data_preprocessing.process import split_train_test
+        parsed = str(self.store.p("parsed"))
+        processed = str(self.store.p("processed"))
+        split_train_test(parsed, processed, train_ratio=0.8, seed=42, config=self.cfg.model_dump())
+        log.info("Split completed.")
+
+================================================================================
+# FILE: pm\preprocessing\window.py
+================================================================================
+from pm.core.stages import Stage
+from pm.core.logging import get_logger
+log = get_logger("WindowStage")
+
+class WindowStage(Stage):
+    def run(self) -> None:
+        from legacy.data_preprocessing.split_xy import make_windows
+        normalized = str(self.store.p("normalized"))
+        windows = str(self.store.p("windows"))
+        make_windows(normalized, windows, config=self.cfg.model_dump())
+        log.info("Windowing completed.")
+
+================================================================================
+# FILE: pm\reducers\__init__.py
+================================================================================
+
+================================================================================
+# FILE: pm\scoring\__init__.py
+================================================================================
+
+================================================================================
+# FILE: pm\scoring\boundary_conformal.py
+================================================================================
+from pm.core.registry import register_scorer
+@register_scorer("boundary_conformal")
+class BoundaryConformal:
+    def __init__(self, cfg): self.cfg = cfg
+    def fit(self, emb_path: str, model_dir: str):
+        from legacy.boundary_detections.build_boundary import build_boundary
+        build_boundary(emb_path, model_dir, config=self.cfg)
+
+================================================================================
+# FILE: pm\viz\__init__.py
+================================================================================
+
+================================================================================
+# FILE: src\__init__.py
+================================================================================
+﻿from importlib import import_module as _im
+
+================================================================================
+# FILE: src\utils.py
+================================================================================
+﻿from legacy.utils import *

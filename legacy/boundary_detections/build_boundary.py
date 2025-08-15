@@ -1,4 +1,4 @@
-import argparse, os
+﻿import argparse, os
 import pandas as pd
 from src.utils import read_yaml, get_logger
 from .svdd2d import run_build
@@ -38,9 +38,10 @@ def run(cfg: dict):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default="configs/turbofan.yaml")
+    ap.add_argument("--config", default="projects/TURBOFAN/config.yaml")
     args = ap.parse_args()
     run(read_yaml(args.config))
 
 if __name__ == "__main__":
     main()
+

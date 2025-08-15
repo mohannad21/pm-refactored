@@ -1,4 +1,4 @@
-# src/visualization/panels/common.py
+﻿# src/visualization/panels/common.py
 from __future__ import annotations
 import os, json
 import numpy as np
@@ -17,7 +17,7 @@ def load_cfg():
     global _CFG
     if _CFG is None:
         try:
-            _CFG = read_yaml("configs/turbofan.yaml") or {}
+            _CFG = read_yaml("projects/TURBOFAN/config.yaml") or {}
         except Exception:
             _CFG = {}
     return _CFG
@@ -188,3 +188,4 @@ def load_boundary_model():
     # 3) Nothing available
     _BOUNDARY_MODEL = None
     return _BOUNDARY_MODEL
+

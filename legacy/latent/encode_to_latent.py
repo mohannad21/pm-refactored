@@ -1,4 +1,4 @@
-# src/latent/encode_to_latent.py
+﻿# src/latent/encode_to_latent.py
 # src/latent/encode_to_latent.py
 import os
 import glob
@@ -83,7 +83,7 @@ def _map_engine_to_file(normalized_dir: str, split: str) -> dict[int, str]:
 @torch.no_grad()
 def _encode_mu(model: SequenceVAE, X: np.ndarray, device: torch.device, batch_size: int = 512) -> np.ndarray:
     """
-    Encode windows X -> μ (latent mean). X: [N, T, F]
+    Encode windows X -> Î¼ (latent mean). X: [N, T, F]
     """
     if X.size == 0:
         return np.empty((0, model.cfg.latent_dim), dtype=np.float32)
@@ -149,7 +149,7 @@ def run(cfg: dict):
 
     batch_size = int(vae_cfg.get("encode_batch_size", 512))
 
-    # Encode μ
+    # Encode Î¼
     z_tr = _encode_mu(model, dtr["X"], device, batch_size=batch_size)
     z_te = _encode_mu(model, dte["X"], device, batch_size=batch_size) if dte["X"].size else np.empty(
         (0, model.cfg.latent_dim), np.float32
@@ -252,7 +252,7 @@ def run(cfg: dict):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default="configs/turbofan.yaml")
+    ap.add_argument("--config", default="projects/TURBOFAN/config.yaml")
     # Kept for compatibility; main.py already cleans dirs before calling this step
     ap.add_argument("--clean-dash", action="store_true", help="(deprecated) was used to clear dash dir")
     args = ap.parse_args()
@@ -263,3 +263,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
