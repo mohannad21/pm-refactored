@@ -5,8 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pm-refactored"
 version = "0.1.0"
-description = "Predictive maintenance toolkit (refactor)"
+description = "Predictive maintenance toolbox"
 requires-python = ">=3.10"
 
 [tool.setuptools]
-packages = ["src"]   # <-- exactly one declaration method; remove any find/duplicates
+# we only ship the 'src' package; ignore 'pm' and 'legacy'
+packages = ["src"]
+
+[tool.setuptools.package-dir]
+src = "src"
