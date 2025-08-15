@@ -1,0 +1,143 @@
+dataset_name: "turbofan"
+
+paths:
+  raw: "datasets/01_raw_data"
+  parsed: "datasets/02_parsed"
+  processed: "datasets/03_processed"
+  normalized: "datasets/04_normalized"
+  windows: "datasets/05_windows"
+  plots: "outputs/plots"
+  scalers: "outputs/models"
+  boundary_models: "outputs/risk"
+
+
+parsing:
+  keep_only: ["FD001", "FD002", "FD003", "FD004"]
+  keep_only: ["FD001"]
+
+  num_of_files: 1   # or "all"
+  phases:
+    normal_phase_proportion: 0.7
+    warning_phase_proportion: 0.15
+    malfunction_phase_proportion: 0.15
+
+ignore_columns: ["rul_at_last", "label", "engine_kind", "engine_id", "cycle", "time_in_cycles"]
+
+split:
+  train_ratio: 0.7
+  seed: 42
+
+windowing:
+  look_back: 64
+  future: 4
+  sliding: 4
+  feature_columns: ["st_1","st_2","st_3","s_2","s_3","s_4","s_6","s_7","s_8","s_9","s_11","s_12","s_13","s_14","s_15","s_17","s_20","s_21"]
+  target_columns:  ["s_2","s_3","s_4","s_6","s_7","s_8","s_9","s_11","s_12","s_13","s_14","s_15","s_17","s_20","s_21"]
+
+
+
+vae:
+  normal_only: true
+  val_source: holdout
+  val_fraction: 0.1
+  # use a single beta (trainer reads only this)
+  beta: 2.0
+
+  # model size
+  latent_dim: 32         # was 50; smaller = smoother & stabler latents
+  d_model: 128           # was 64
+  nhead: 4
+  num_layers: 2          # was 1
+  dropout: 0.10
+
+  # training
+  batch_size: 128        # 256 if you have GPU memory
+  lr: 3e-4               # was 1e-4; speeds convergence
+  weight_decay: 1e-4
+  epochs: 30
+  early_stopping_patience: 10
+  device: auto
+  seed: 42
+
+  # speed up latent encoding after training
+  encode_batch_size: 2048
+
+  outputs:
+    models_dir: outputs/models
+    latents_dir: outputs/latents
+    dash_dir: outputs/dash_data
+
+
+boundary:
+  alpha: 0.2     # target in-bounds coverage ~95%
+  cal_fraction: 0.2  # part of background used for conformal calibration
+  seed: 42
+
+
+smoothing:
+  enabled: False            # turn on/off
+  method: moving_average   # (reserved for future methods)
+  window: 5                # >=2 applies smoothing
+  center: true             # keep alignment (no lag)
+  min_periods: 1           # avoid NaNs at edges
+  columns: []              # optional subset; empty = all sensor columns
+
+
+diffusion:
+  horizon: 20
+  delta: auto
+
+  # model
+  channels: 128          # 256 if GPU; 128 is great on CPU
+  num_blocks: 4          # 6 if GPU
+  dropout: 0.1
+
+  # training
+  batch_size: 128        # 256–512 if GPU
+  epochs: 500
+  lr: 5e-4               # was 1e-4; helps fit Δz quicker
+  weight_decay: 1e-4
+  seed: 42
+  device: auto
+
+  # sampling (used at inference)
+  sampling:
+    method: ddim
+    steps: 50
+    eta: 0.5            # was 0.0 → identical paths; add a bit of noise
+    n_paths: 30          # 30 is plenty for UI; raise if you need
+
+  # safety clamps (used in sample.py)
+  step_clip_k: 2.0       # was 3.0 → tighter envelope μ_z ± 2σ
+  step_clip_k_norm: 1.25 # cap step ‖Δz‖ at ~1.25× p95 of train steps
+
+  outputs:
+    models_dir: outputs/models/diffusion
+    samples_dir: outputs/latents/diffusion_samples
+    plots_dir: outputs/training_plots_diffusion
+
+psst:
+  # architecture
+  d_model: 32
+  n_heads: 4
+  num_layers: 1
+  ff_dim: 64
+  dropout: 0.1
+
+  # masking
+  mask_ratio: 0.7
+  # predictive horizon
+  H: 8
+  gamma: 0.85
+  epochs: 10       
+  batch: 64
+  lr: 3e-4
+  weight_decay: 0.05
+  ema_net: 0.998
+  ema_stats: 0.999
+  stab_margin_k: 0.05
+  alpha_bisim: 1.0
+  w_pred: 1.0
+  w_bisim: 0.5
+  w_prior: 0.1
+  w_stab: 0.2
