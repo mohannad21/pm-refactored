@@ -1,8 +1,9 @@
 # Project Implementation Dump
 # Root: C:\Users\Mohannad\pm-refactored
-# Generated: 2025-08-16T00:14:13
-# Files included: 25
-# Excluded directories: venv, legacy, .venv
+# Generated: 2025-08-17T19:26:31
+# Files included: 45 (python=43, yaml=2)
+# Excluded directories: .venv, legacy, projects\TURBOFAN\datasets, venv
+# YAML config dir: projects\TURBOFAN\configs
 
 
 ================================================================================
@@ -10,11 +11,12 @@
 ================================================================================
 #!/usr/bin/env python3
 """
-Concatenate all .py files in a project into a single file.
+Concatenate all .py files in a project into a single file and also include all
+.yaml/.yml config files under a specific directory.
 
-- Recursively walks the project directory.
-- Skips 'venv' and '.venv' directories.
-- Includes only files ending with '.py'.
+- Recursively walks the project directory for .py files.
+- Skips directories listed in --exclude-dirs.
+- Additionally, collects all YAML files under --yaml-dir (default: projects/TURBOFAN/configs).
 - Writes a header with the file's relative path before each file's content.
 """
 
@@ -25,23 +27,42 @@ from datetime import datetime
 def find_python_files(root, exclude_dirs):
     root = os.path.abspath(root)
     for dirpath, dirnames, filenames in os.walk(root):
-        # prune excluded dirs in-place
+        # prune excluded dirs in-place (by dir name)
         dirnames[:] = [d for d in dirnames if d not in exclude_dirs]
         for fname in sorted(filenames):
             if fname.endswith(".py"):
                 yield os.path.join(dirpath, fname)
 
-def dump_files(root, output, exclude_dirs):
-    files = sorted(find_python_files(root, exclude_dirs))
+def find_yaml_files(yaml_root):
+    if not yaml_root:
+        return
+    yaml_root = os.path.abspath(yaml_root)
+    if not os.path.isdir(yaml_root):
+        return
+    for dirpath, _dirnames, filenames in os.walk(yaml_root):
+        for fname in sorted(filenames):
+            fn_low = fname.lower()
+            if fn_low.endswith(".yaml") or fn_low.endswith(".yml"):
+                yield os.path.join(dirpath, fname)
+
+def dump_files(root, output, exclude_dirs, yaml_dir):
     root_abs = os.path.abspath(root)
+
+    py_files = sorted(find_python_files(root_abs, exclude_dirs))
+    yaml_base = os.path.abspath(os.path.join(root_abs, yaml_dir)) if yaml_dir else None
+    yaml_files = sorted(find_yaml_files(yaml_base) or [])
+
+    all_files = py_files + yaml_files
+
     with open(output, "w", encoding="utf-8", errors="replace") as out:
         out.write("# Project Implementation Dump\n")
         out.write(f"# Root: {root_abs}\n")
         out.write(f"# Generated: {datetime.now().isoformat(timespec='seconds')}\n")
-        out.write(f"# Files included: {len(files)}\n")
-        out.write("# Excluded directories: " + ", ".join(exclude_dirs) + "\n\n")
+        out.write(f"# Files included: {len(all_files)} (python={len(py_files)}, yaml={len(yaml_files)})\n")
+        out.write("# Excluded directories: " + ", ".join(sorted(exclude_dirs)) + "\n")
+        out.write(f"# YAML config dir: {yaml_dir or '(none)'}\n\n")
 
-        for path in files:
+        for path in all_files:
             rel = os.path.relpath(path, root_abs)
             out.write("\n" + "=" * 80 + "\n")
             out.write(f"# FILE: {rel}\n")
@@ -54,38 +75,991 @@ def dump_files(root, output, exclude_dirs):
             except Exception as e:
                 out.write(f"\n# [ERROR] Could not read file: {e}\n")
 
-    return files
+    return all_files
 
 def main():
-    parser = argparse.ArgumentParser(description="Create a single file with all Python implementations in a project.")
+    parser = argparse.ArgumentParser(description="Create a single file with all Python implementations and selected YAML configs.")
     parser.add_argument("--root", default=".", help="Project root to scan (default: current directory).")
     parser.add_argument("--output", default="all_implementations.txt", help="Output file path (default: all_implementations.txt).")
     parser.add_argument(
         "--exclude-dirs",
         nargs="*",
-        default=["venv", ".venv", "legacy"],
-        help="Directory names to exclude (default: venv .venv).",
+        default=["venv", ".venv", "legacy", "projects\\TURBOFAN\\datasets"],
+        help="Directory names to exclude by name (default: venv .venv legacy projects\\TURBOFAN\\datasets).",
+    )
+    parser.add_argument(
+        "--yaml-dir",
+        default=os.path.join("projects", "TURBOFAN", "configs"),
+        help="Directory containing YAML configs to include (default: projects/TURBOFAN/configs).",
     )
     args = parser.parse_args()
 
-    files = dump_files(args.root, args.output, set(args.exclude_dirs))
+    files = dump_files(args.root, args.output, set(args.exclude_dirs), args.yaml_dir)
     print(f"Done. Wrote {len(files)} file(s) to: {os.path.abspath(args.output)}")
 
 if __name__ == "__main__":
     main()
 
 ================================================================================
-# FILE: pm\__init__.py
+# FILE: projects\00_EXAMPLE\__init__.py
 ================================================================================
 
 ================================================================================
-# FILE: pm\cli\__init__.py
+# FILE: projects\00_EXAMPLE\parser.py
 ================================================================================
 
 ================================================================================
-# FILE: pm\cli\src.py
+# FILE: projects\AZURE\01_run_parse.py
 ================================================================================
+from pathlib import Path
+from datetime import datetime
+from src.core.config import ProjectCfg
+from src.core.io import ArtifactStore
+from src.preprocessing.parse import ParseStage
+
+PROJECT_DIR = Path(__file__).resolve().parent     # …/projects/TURBOFAN
+ROOT        = PROJECT_DIR.parents[1]              # …/pm-refactored  ✅
+CONFIG_DIR  = PROJECT_DIR / "configs"
+
+
+
+def main(run_id: str | None = None):
+    cfg   = ProjectCfg.from_dir(str(CONFIG_DIR))
+    rid   = run_id or datetime.now().strftime("%Y%m%d-%H%M%S")
+    store = ArtifactStore(str(ROOT), cfg.paths.model_dump(), run_id=rid)
+    ParseStage(cfg, store).run()
+    print(f"[parse] done  run_id={rid}")
+
+if __name__ == "__main__":
+    main()
+
+================================================================================
+# FILE: projects\AZURE\02_run_split.py
+================================================================================
+from __future__ import annotations
+from pathlib import Path
+from datetime import datetime
+
+from src.core.config import ProjectCfg
+from src.core.io import ArtifactStore
+from src.preprocessing.parse import ParseStage
+from src.preprocessing.split import SplitStage
+
+
+PROJECT_DIR = Path(__file__).resolve().parent      # …/projects/TURBOFAN
+ROOT        = PROJECT_DIR.parents[1]               # …/pm-refactored
+CONFIG_DIR  = PROJECT_DIR / "configs"
+
+
+def main(run_id: str | None = None, ensure_input: bool = True):
+    cfg  = ProjectCfg.from_dir(str(CONFIG_DIR))
+    mal  = ((cfg.parsing or {}).get("malfunction") or "FD000").upper()
+
+    # store without run_id first so we can query pointers
+    store = ArtifactStore(str(ROOT), cfg.paths.model_dump())
+
+    # default to the latest PARSED run
+    rid = run_id or store.read_latest_pointer("parsed", mal)
+
+    # if we don't have inputs yet, optionally build them
+    if rid is None and ensure_input:
+        rid = datetime.now().strftime("%Y%m%d-%H%M%S")
+        store.run_id = rid
+        ParseStage(cfg, store).run()
+    else:
+        store.run_id = rid or datetime.now().strftime("%Y%m%d-%H%M%S")
+
+    SplitStage(cfg, store).run()
+    print(f"[split] done  run_id={store.run_id}")
+
+if __name__ == "__main__":
+    main()
+================================================================================
+# FILE: projects\AZURE\03_run_normalize.py
+================================================================================
+from __future__ import annotations
+from pathlib import Path
+from datetime import datetime
+
+from src.core.config import ProjectCfg
+from src.core.io import ArtifactStore
+from src.preprocessing.parse import ParseStage
+from src.preprocessing.split import SplitStage
+from src.preprocessing.normalize import NormalizeStage
+
+
+PROJECT_DIR = Path(__file__).resolve().parent
+ROOT        = PROJECT_DIR.parents[1]
+CONFIG_DIR  = PROJECT_DIR / "configs"
+
+
+def main(run_id: str | None = None, ensure_input: bool = True):
+    cfg  = ProjectCfg.from_dir(str(CONFIG_DIR))
+    mal  = ((cfg.parsing or {}).get("malfunction") or "FD000").upper()
+
+    store = ArtifactStore(str(ROOT), cfg.paths.model_dump())
+
+    # default to the latest PROCESSED run
+    rid = run_id or store.read_latest_pointer("processed", mal)
+
+    if rid is None and ensure_input:
+        rid = datetime.now().strftime("%Y%m%d-%H%M%S")
+        store.run_id = rid
+        # build upstream stages so PROCESSED exists
+        ParseStage(cfg, store).run()
+        SplitStage(cfg, store).run()
+    else:
+        store.run_id = rid or datetime.now().strftime("%Y%m%d-%H%M%S")
+
+    NormalizeStage(cfg, store).run()
+    print(f"[normalize] done  run_id={store.run_id}")
+
+if __name__ == "__main__":
+    main()
+
+================================================================================
+# FILE: projects\AZURE\04_run_window.py
+================================================================================
+from __future__ import annotations
+from pathlib import Path
+from datetime import datetime
+
+from src.core.config import ProjectCfg
+from src.core.io import ArtifactStore
+from src.preprocessing.parse import ParseStage
+from src.preprocessing.split import SplitStage
+from src.preprocessing.normalize import NormalizeStage
+from src.preprocessing.window import WindowStage
+
+
+PROJECT_DIR = Path(__file__).resolve().parent
+ROOT        = PROJECT_DIR.parents[1]
+CONFIG_DIR  = PROJECT_DIR / "configs"
+
+
+def main(run_id: str | None = None, ensure_input: bool = True):
+    cfg  = ProjectCfg.from_dir(str(CONFIG_DIR))
+    mal  = ((cfg.parsing or {}).get("malfunction") or "FD000").upper()
+
+    store = ArtifactStore(str(ROOT), cfg.paths.model_dump())
+
+    # default to the latest NORMALIZED run
+    rid = run_id or store.read_latest_pointer("normalized", mal)
+
+    if rid is None and ensure_input:
+        rid = datetime.now().strftime("%Y%m%d-%H%M%S")
+        store.run_id = rid
+        # build upstream stages so NORMALIZED exists
+        ParseStage(cfg, store).run()
+        SplitStage(cfg, store).run()
+        NormalizeStage(cfg, store).run()
+    else:
+        store.run_id = rid or datetime.now().strftime("%Y%m%d-%H%M%S")
+
+    WindowStage(cfg, store).run()
+    print(f"[window] done  run_id={store.run_id}")
+
+if __name__ == "__main__":
+    main()
+
+================================================================================
+# FILE: projects\AZURE\05_run_data.py
+================================================================================
+from __future__ import annotations
+from pathlib import Path
+from datetime import datetime
+
+from src.core.config import ProjectCfg
+from src.core.io import ArtifactStore
+from src.core.stages import run_stages
+from src.preprocessing.parse import ParseStage
+from src.preprocessing.split import SplitStage
+from src.preprocessing.normalize import NormalizeStage
+from src.preprocessing.window import WindowStage
+
+
+PROJECT_DIR = Path(__file__).resolve().parent
+ROOT        = PROJECT_DIR.parents[1]
+CONFIG_DIR  = PROJECT_DIR / "configs"
+
+
+def main(run_id: str | None = None):
+    cfg = ProjectCfg.from_dir(str(CONFIG_DIR))
+    rid = run_id or datetime.now().strftime("%Y%m%d-%H%M%S")
+    store = ArtifactStore(str(ROOT), cfg.paths.model_dump(), run_id=rid)
+
+    run_stages([
+        ParseStage(cfg, store),
+        SplitStage(cfg, store),
+        NormalizeStage(cfg, store),
+        WindowStage(cfg, store),
+    ])
+
+    print(f"[all] pipeline done  run_id={rid}")
+
+if __name__ == "__main__":
+    main()
+
+================================================================================
+# FILE: projects\AZURE\20_run_viz.py
+================================================================================
+# Run the Dash visualization for this project (no CLI args needed).
+from __future__ import annotations
+from pathlib import Path
+import sys
+from dash import Dash, dcc, html
+
+# --- make repo importable no matter where this file runs from ---
+THIS_FILE = Path(__file__).resolve()
+REPO_ROOT = THIS_FILE.parents[2]              # <repo>/
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from src.viz import shared
+from src.viz import processed_vs_normalized as tab_pvn
+
+PROJECT_DIR = THIS_FILE.parent                # projects/TURBOFAN
+ROOT        = REPO_ROOT                       # repo root
+CONFIG_DIR  = PROJECT_DIR / "configs"
+
+def main(
+    host: str = "127.0.0.1",
+    port: int = 8050,
+    debug: bool = False,
+    malfunction: str | None = None,   # e.g., "FD001" (optional)
+    run_id: str | None = None,        # pick a specific run (optional)
+):
+    # resolve the processed/normalized dirs based on latest or provided run_id
+    shared.init_context(
+        config_dir=str(CONFIG_DIR),
+        root=str(ROOT),
+        malfunction=malfunction,
+        run_id=run_id,
+    )
+
+    app = Dash(__name__)
+    app.layout = html.Div([
+        dcc.Tabs(
+            id="tabs",
+            value="tab-processed-vs-normalized",
+            children=[tab_pvn.layout],
+        )
+    ])
+
+    tab_pvn.register_callbacks(app)
+    app.run(host=host, port=port, debug=debug)
+
+if __name__ == "__main__":
+    # tweak defaults here if you like
+    main(debug=False)
+
+================================================================================
+# FILE: projects\AZURE\parser.py
+================================================================================
+# projects/AZURE/parser.py
+from __future__ import annotations
+import json
+from pathlib import Path
+from typing import Dict, Any, List
+import pandas as pd
+import numpy as np
+import logging
+
+log = logging.getLogger("AZURE.Parser")
+if not log.handlers:
+    h = logging.StreamHandler()
+    h.setFormatter(logging.Formatter("[%(levelname)s] %(message)s"))
+    log.addHandler(h)
+log.setLevel(logging.INFO)
+
+
+def _read_csv(p: Path) -> pd.DataFrame:
+    log.info(f"Reading {p}")
+    return pd.read_csv(p)
+
+
+def _errors_wide(df: pd.DataFrame) -> pd.DataFrame:
+    d = df.copy()
+    d["value"] = 1
+    w = (
+        d.pivot_table(
+            index=["machineID", "datetime"],
+            columns="errorID",
+            values="value",
+            aggfunc="max",
+            fill_value=0,
+        )
+        .reset_index()
+        .rename_axis(None, axis=1)
+    )
+    for col in ["error1", "error2", "error3", "error4", "error5"]:
+        if col not in w.columns:
+            w[col] = 0
+    return w
+
+
+def _maint_wide(df: pd.DataFrame) -> pd.DataFrame:
+    d = df.copy()
+    d["value"] = 1
+    w = (
+        d.pivot_table(
+            index=["machineID", "datetime"],
+            columns="comp",
+            values="value",
+            aggfunc="max",
+            fill_value=0,
+        )
+        .reset_index()
+        .rename_axis(None, axis=1)
+        .rename(
+            columns={
+                "comp1": "comp_maint1",
+                "comp2": "comp_maint2",
+                "comp3": "comp_maint3",
+                "comp4": "comp_maint4",
+            }
+        )
+    )
+    for c in ["comp_maint1", "comp_maint2", "comp_maint3", "comp_maint4"]:
+        if c not in w.columns:
+            w[c] = 0
+    return w
+
+
+def _merge_all(raw_dir: Path, files: Dict[str, str]) -> pd.DataFrame:
+    tele = _read_csv(raw_dir / files["telemetry"])
+    errs = _read_csv(raw_dir / files["errors"])
+    fails = _read_csv(raw_dir / files["failures"])
+    maint = _read_csv(raw_dir / files["maintenance"])
+    mach = _read_csv(raw_dir / files["machines"])
+
+    for d in (tele, errs, fails, maint):
+        d["datetime"] = pd.to_datetime(d["datetime"])
+
+    errs_w = _errors_wide(errs)
+    maint_w = _maint_wide(maint)
+    fails = (
+        fails.groupby(["machineID", "datetime"], as_index=False)["failure"]
+        .agg(lambda s: "+".join(sorted(set(s))))
+    )
+
+    out = (
+        tele.merge(errs_w, on=["machineID", "datetime"], how="left")
+        .merge(fails, on=["machineID", "datetime"], how="left")
+        .merge(maint_w, on=["machineID", "datetime"], how="left")
+        .merge(mach, on="machineID", how="left")
+    )
+
+    out = out.fillna(
+        {
+            "error1": 0,
+            "error2": 0,
+            "error3": 0,
+            "error4": 0,
+            "error5": 0,
+            "comp_maint1": 0,
+            "comp_maint2": 0,
+            "comp_maint3": 0,
+            "comp_maint4": 0,
+            "failure": "0",
+        }
+    )
+    out = out.sort_values(["machineID", "datetime"], kind="mergesort").reset_index(drop=True)
+    out["cycle"] = out.groupby("machineID").cumcount()  # 0..N-1 (rebased later per episode)
+    return out
+
+
+def parse_all(raw_dir: str, parsed_dir: str, cfg: dict) -> None:
+    """
+    - Use parsing.malfunction to pick which maintenance flag becomes the single 'label' column:
+        COMP1 -> comp_maint1, ..., COMP4 -> comp_maint4
+    - Drop the other comp_maint* columns after creating 'label'.
+    - Optionally filter episodes by exact failure == selected component (TURBOFAN-style).
+    - Do not keep 'machineID', 'age', 'cycle_original/cycle_orig', 'failure'.
+    """
+    P = cfg.get("parsing") or {}
+    files = P.get("files") or {}
+    mal = (P.get("malfunction") or "ALL").upper()
+    out_tpl = (P.get("output") or {}).get("filename_template") or "engine_{malfunction}_{engine_id}.parquet"
+
+    label_map = {
+        "COMP1": "comp_maint1",
+        "COMP2": "comp_maint2",
+        "COMP3": "comp_maint3",
+        "COMP4": "comp_maint4",
+    }
+    chosen_label_col = label_map.get(mal, None)  # if ALL/*, will be None
+
+    raw_root = Path(raw_dir)
+    out_root = Path(parsed_dir)
+    out_root.mkdir(parents=True, exist_ok=True)
+
+    df = _merge_all(raw_root, files)
+
+    written: List[dict] = []
+    for machine_id, g in df.groupby("machineID", sort=False):
+        g = g.sort_values("datetime").reset_index(drop=True)
+
+        fail_idx = np.flatnonzero((g["failure"] != "0").to_numpy())
+        if len(fail_idx) == 0:
+            continue
+
+        start = 0
+        ep_no = 1
+        for idx in fail_idx:
+            ep = g.iloc[start : idx + 1].copy()
+            if ep.empty:
+                start = idx + 1
+                ep_no += 1
+                continue
+
+            # TURBOFAN-style optional filtering: keep only episodes with exact failure == selected component
+            if mal in {"COMP1", "COMP2", "COMP3", "COMP4"}:
+                required = mal.lower()  # 'comp1'...
+                if str(g.loc[idx, "failure"]).lower() != required:
+                    start = idx + 1
+                    ep_no += 1
+                    continue
+
+            # rebase cycle to 0..L-1
+            ep["cycle"] = np.arange(len(ep), dtype=int)
+
+            # build single 'label' from the chosen comp_maint* (if provided); else default to zeros
+            if chosen_label_col and chosen_label_col in ep.columns:
+                ep["label"] = ep[chosen_label_col].astype(int)
+            else:
+                ep["label"] = 0
+
+            # numeric engine id
+            ep = ep.assign(engine_id=int(machine_id))
+
+            # drop maintenance columns after creating label
+            drop_maint = [c for c in ["comp_maint1", "comp_maint2", "comp_maint3", "comp_maint4"] if c in ep.columns]
+            drop_cols = drop_maint + [c for c in ["machineID", "age", "cycle_original", "cycle_orig", "failure"] if c in ep.columns]
+            ep = ep.drop(columns=drop_cols, errors="ignore")
+
+            # filename (malfunction tag + engine id with episode to keep uniqueness)
+            engine_id_name = f"{int(machine_id)}_ep{ep_no:02d}"
+            fname = out_tpl.format(malfunction=mal, engine_id=engine_id_name)
+            out_path = out_root / fname
+            ep.to_parquet(out_path, index=False)
+
+            written.append(
+                {
+                    "path": str(out_path),
+                    "rows": int(len(ep)),
+                    "engine_id": engine_id_name,
+                    "machineID": int(machine_id),
+                    "episode": int(ep_no),
+                    "malfunction": mal,
+                    "label_source": chosen_label_col or "zeros",
+                }
+            )
+            log.info(f"Wrote {out_path}  rows={len(ep)}")
+
+            start = idx + 1
+            ep_no += 1
+
+    manifest = {
+        "malfunction": mal,
+        "files_used": files,
+        "episodes_written": len(written),
+        "rows_total": int(df.shape[0]),
+        "outputs": written[:1000],
+    }
+    (out_root / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    log.info(f"Parsing complete. Episodes written: {len(written)} → {out_root}")
+
+================================================================================
+# FILE: projects\TURBOFAN\01_run_parse.py
+================================================================================
+from pathlib import Path
+from datetime import datetime
+from src.core.config import ProjectCfg
+from src.core.io import ArtifactStore
+from src.preprocessing.parse import ParseStage
+
+PROJECT_DIR = Path(__file__).resolve().parent     # …/projects/TURBOFAN
+ROOT        = PROJECT_DIR.parents[1]              # …/pm-refactored  ✅
+CONFIG_DIR  = PROJECT_DIR / "configs"
+
+
+
+def main(run_id: str | None = None):
+    cfg   = ProjectCfg.from_dir(str(CONFIG_DIR))
+    rid   = run_id or datetime.now().strftime("%Y%m%d-%H%M%S")
+    store = ArtifactStore(str(ROOT), cfg.paths.model_dump(), run_id=rid)
+    ParseStage(cfg, store).run()
+    print(f"[parse] done  run_id={rid}")
+
+if __name__ == "__main__":
+    main()
+
+================================================================================
+# FILE: projects\TURBOFAN\02_run_split.py
+================================================================================
+from __future__ import annotations
+from pathlib import Path
+from datetime import datetime
+
+from src.core.config import ProjectCfg
+from src.core.io import ArtifactStore
+from src.preprocessing.parse import ParseStage
+from src.preprocessing.split import SplitStage
+
+
+PROJECT_DIR = Path(__file__).resolve().parent      # …/projects/TURBOFAN
+ROOT        = PROJECT_DIR.parents[1]               # …/pm-refactored
+CONFIG_DIR  = PROJECT_DIR / "configs"
+
+
+def main(run_id: str | None = None, ensure_input: bool = True):
+    cfg  = ProjectCfg.from_dir(str(CONFIG_DIR))
+    mal  = ((cfg.parsing or {}).get("malfunction") or "FD000").upper()
+
+    # store without run_id first so we can query pointers
+    store = ArtifactStore(str(ROOT), cfg.paths.model_dump())
+
+    # default to the latest PARSED run
+    rid = run_id or store.read_latest_pointer("parsed", mal)
+
+    # if we don't have inputs yet, optionally build them
+    if rid is None and ensure_input:
+        rid = datetime.now().strftime("%Y%m%d-%H%M%S")
+        store.run_id = rid
+        ParseStage(cfg, store).run()
+    else:
+        store.run_id = rid or datetime.now().strftime("%Y%m%d-%H%M%S")
+
+    SplitStage(cfg, store).run()
+    print(f"[split] done  run_id={store.run_id}")
+
+if __name__ == "__main__":
+    main()
+================================================================================
+# FILE: projects\TURBOFAN\03_run_normalize.py
+================================================================================
+from __future__ import annotations
+from pathlib import Path
+from datetime import datetime
+
+from src.core.config import ProjectCfg
+from src.core.io import ArtifactStore
+from src.preprocessing.parse import ParseStage
+from src.preprocessing.split import SplitStage
+from src.preprocessing.normalize import NormalizeStage
+
+
+PROJECT_DIR = Path(__file__).resolve().parent
+ROOT        = PROJECT_DIR.parents[1]
+CONFIG_DIR  = PROJECT_DIR / "configs"
+
+
+def main(run_id: str | None = None, ensure_input: bool = True):
+    cfg  = ProjectCfg.from_dir(str(CONFIG_DIR))
+    mal  = ((cfg.parsing or {}).get("malfunction") or "FD000").upper()
+
+    store = ArtifactStore(str(ROOT), cfg.paths.model_dump())
+
+    # default to the latest PROCESSED run
+    rid = run_id or store.read_latest_pointer("processed", mal)
+
+    if rid is None and ensure_input:
+        rid = datetime.now().strftime("%Y%m%d-%H%M%S")
+        store.run_id = rid
+        # build upstream stages so PROCESSED exists
+        ParseStage(cfg, store).run()
+        SplitStage(cfg, store).run()
+    else:
+        store.run_id = rid or datetime.now().strftime("%Y%m%d-%H%M%S")
+
+    NormalizeStage(cfg, store).run()
+    print(f"[normalize] done  run_id={store.run_id}")
+
+if __name__ == "__main__":
+    main()
+
+================================================================================
+# FILE: projects\TURBOFAN\04_run_window.py
+================================================================================
+from __future__ import annotations
+from pathlib import Path
+from datetime import datetime
+
+from src.core.config import ProjectCfg
+from src.core.io import ArtifactStore
+from src.preprocessing.parse import ParseStage
+from src.preprocessing.split import SplitStage
+from src.preprocessing.normalize import NormalizeStage
+from src.preprocessing.window import WindowStage
+
+
+PROJECT_DIR = Path(__file__).resolve().parent
+ROOT        = PROJECT_DIR.parents[1]
+CONFIG_DIR  = PROJECT_DIR / "configs"
+
+
+def main(run_id: str | None = None, ensure_input: bool = True):
+    cfg  = ProjectCfg.from_dir(str(CONFIG_DIR))
+    mal  = ((cfg.parsing or {}).get("malfunction") or "FD000").upper()
+
+    store = ArtifactStore(str(ROOT), cfg.paths.model_dump())
+
+    # default to the latest NORMALIZED run
+    rid = run_id or store.read_latest_pointer("normalized", mal)
+
+    if rid is None and ensure_input:
+        rid = datetime.now().strftime("%Y%m%d-%H%M%S")
+        store.run_id = rid
+        # build upstream stages so NORMALIZED exists
+        ParseStage(cfg, store).run()
+        SplitStage(cfg, store).run()
+        NormalizeStage(cfg, store).run()
+    else:
+        store.run_id = rid or datetime.now().strftime("%Y%m%d-%H%M%S")
+
+    WindowStage(cfg, store).run()
+    print(f"[window] done  run_id={store.run_id}")
+
+if __name__ == "__main__":
+    main()
+
+================================================================================
+# FILE: projects\TURBOFAN\05_run_data.py
+================================================================================
+from __future__ import annotations
+from pathlib import Path
+from datetime import datetime
+
+from src.core.config import ProjectCfg
+from src.core.io import ArtifactStore
+from src.core.stages import run_stages
+from src.preprocessing.parse import ParseStage
+from src.preprocessing.split import SplitStage
+from src.preprocessing.normalize import NormalizeStage
+from src.preprocessing.window import WindowStage
+
+
+PROJECT_DIR = Path(__file__).resolve().parent
+ROOT        = PROJECT_DIR.parents[1]
+CONFIG_DIR  = PROJECT_DIR / "configs"
+
+
+def main(run_id: str | None = None):
+    cfg = ProjectCfg.from_dir(str(CONFIG_DIR))
+    rid = run_id or datetime.now().strftime("%Y%m%d-%H%M%S")
+    store = ArtifactStore(str(ROOT), cfg.paths.model_dump(), run_id=rid)
+
+    run_stages([
+        ParseStage(cfg, store),
+        SplitStage(cfg, store),
+        NormalizeStage(cfg, store),
+        WindowStage(cfg, store),
+    ])
+
+    print(f"[all] pipeline done  run_id={rid}")
+
+if __name__ == "__main__":
+    main()
+
+================================================================================
+# FILE: projects\TURBOFAN\20_run_viz.py
+================================================================================
+# Run the Dash visualization for this project (no CLI args needed).
+from __future__ import annotations
+from pathlib import Path
+import sys
+from dash import Dash, dcc, html
+
+# --- make repo importable no matter where this file runs from ---
+THIS_FILE = Path(__file__).resolve()
+REPO_ROOT = THIS_FILE.parents[2]              # <repo>/
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from src.viz import shared
+from src.viz import processed_vs_normalized as tab_pvn
+
+PROJECT_DIR = THIS_FILE.parent                # projects/TURBOFAN
+ROOT        = REPO_ROOT                       # repo root
+CONFIG_DIR  = PROJECT_DIR / "configs"
+
+def main(
+    host: str = "127.0.0.1",
+    port: int = 8050,
+    debug: bool = False,
+    malfunction: str | None = None,   # e.g., "FD001" (optional)
+    run_id: str | None = None,        # pick a specific run (optional)
+):
+    # resolve the processed/normalized dirs based on latest or provided run_id
+    shared.init_context(
+        config_dir=str(CONFIG_DIR),
+        root=str(ROOT),
+        malfunction=malfunction,
+        run_id=run_id,
+    )
+
+    app = Dash(__name__)
+    app.layout = html.Div([
+        dcc.Tabs(
+            id="tabs",
+            value="tab-processed-vs-normalized",
+            children=[tab_pvn.layout],
+        )
+    ])
+
+    tab_pvn.register_callbacks(app)
+    app.run(host=host, port=port, debug=debug)
+
+if __name__ == "__main__":
+    # tweak defaults here if you like
+    main(debug=False)
+
+================================================================================
+# FILE: projects\TURBOFAN\__init__.py
+================================================================================
+
+================================================================================
+# FILE: projects\TURBOFAN\parser.py
+================================================================================
+# projects/TURBOFAN/parser.py
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional
+
+import pandas as pd
+from src.core.logging import get_logger
+
+log = get_logger("Parser")
+
+
+def _as_list(x) -> List[str]:
+    if x is None:
+        return []
+    if isinstance(x, (list, tuple)):
+        return list(x)
+    return [str(x)]
+
+
+def _read_one(
+    path: Path,
+    *,
+    sep: Optional[str],
+    header,  # int | None | "infer"
+    names: Optional[List[str]],
+    dtype: Optional[Dict[str, Any]],
+    na_values: Optional[Iterable[Any]],
+    comment: Optional[str],
+    decimal: Optional[str],
+    encoding: Optional[str],
+    on_bad_lines: str = "error",
+) -> pd.DataFrame:
+    read_kwargs: Dict[str, Any] = dict(
+        sep=sep,
+        dtype=dtype,
+        na_values=na_values,
+        comment=comment,
+        decimal=decimal,
+        encoding=encoding,
+        engine="python" if sep and str(sep).startswith("\\") else None,  # regex sep -> python
+        on_bad_lines=on_bad_lines,
+    )
+    if header == "infer":
+        read_kwargs["header"] = "infer"
+    elif header is None:
+        read_kwargs["header"] = None
+        if names:
+            read_kwargs["names"] = names
+
+    log.info(f"Reading raw file: {path}")
+    return pd.read_csv(path, **{k: v for k, v in read_kwargs.items() if v is not None})
+
+
+def parse_all(raw_dir: str, parsed_dir: str, cfg: dict) -> None:
+    """
+    Config-driven parser.
+
+    Required in cfg['parsing']:
+      - files: list of sources (with 'patterns', 'sep', etc.) OR top-level 'patterns'
+      - engine_col: name of engine id column
+    Optional:
+      - cycle_col
+      - malfunction: e.g. "FD001" (filters raw inputs to that subset)
+      - output:
+          format: parquet|csv
+          filename_template: "engine_{malfunction}_{engine_id}.parquet"
+          directory_template: ""
+    """
+    parsed = cfg.get("parsing") or {}
+    if not parsed:
+        raise RuntimeError("parsing config is missing. Add 'parsing:' to processing.yaml.")
+
+    wanted_mal: Optional[str] = (parsed.get("malfunction") or None)
+    if wanted_mal:
+        wanted_mal = wanted_mal.upper()
+
+    engine_col = parsed.get("engine_col")
+    if not engine_col:
+        raise RuntimeError("parsing.engine_col is required (e.g., 'engine_id').")
+    cycle_col = parsed.get("cycle_col")
+
+    keep_cols = _as_list(parsed.get("keep_cols"))
+    rename_map = parsed.get("rename") or {}
+
+    sort_by = _as_list(parsed.get("sort_by"))
+    if not sort_by:
+        sort_by = [c for c in (engine_col, cycle_col) if c]
+
+    out_cfg = parsed.get("output") or {}
+    out_format = (out_cfg.get("format") or "parquet").lower()
+    fname_tpl = out_cfg.get("filename_template") or "engine_{malfunction}_{engine_id}.parquet"
+    dname_tpl = out_cfg.get("directory_template") or ""
+
+    raw_root = Path(raw_dir)
+    out_root = Path(parsed_dir)
+    out_root.mkdir(parents=True, exist_ok=True)
+
+    # ---- discover and read all matching files ----
+    file_confs: List[Dict[str, Any]] = []
+    if "files" in parsed:
+        file_confs = list(parsed["files"] or [])
+    elif "patterns" in parsed:
+        fc = {k: v for k, v in parsed.items() if k != "files"}
+        file_confs = [fc]
+    else:
+        raise RuntimeError("parsing config must define either 'files' or 'patterns'.")
+
+    frames: List[pd.DataFrame] = []
+    used_files: List[str] = []
+
+    for fc in file_confs:
+        patterns = _as_list(fc.get("patterns"))
+        if not patterns:
+            raise RuntimeError("Each file config in parsing.files must include 'patterns'.")
+        sep = fc.get("sep")
+        header = fc.get("header", "infer")
+        columns = fc.get("columns")
+        dtype = fc.get("dtype")
+        na_values = fc.get("na_values")
+        comment = fc.get("comment")
+        decimal = fc.get("decimal")
+        encoding = fc.get("encoding")
+        keep_source = bool(fc.get("keep_source", False))
+        on_bad_lines = fc.get("on_bad_lines", "error")
+
+        for pat in patterns:
+            for path in sorted(raw_root.glob(pat)):
+                if not path.is_file():
+                    continue
+                # If malfunction is set, filter raw files to those containing that code
+                if wanted_mal and re.search(rf"{re.escape(wanted_mal)}", path.name, re.IGNORECASE) is None:
+                    continue
+
+                df = _read_one(
+                    path,
+                    sep=sep,
+                    header=header,
+                    names=columns,
+                    dtype=dtype,
+                    na_values=na_values,
+                    comment=comment,
+                    decimal=decimal,
+                    encoding=encoding,
+                    on_bad_lines=on_bad_lines,
+                )
+                if keep_source:
+                    df = df.assign(source=str(path.name))
+                frames.append(df)
+                used_files.append(str(path.relative_to(raw_root)))
+
+    if not frames:
+        raise RuntimeError(
+            f"No files matched under {raw_root} (after malfunction filter={wanted_mal}). "
+            "Check parsing.files[].patterns / parsing.patterns / parsing.malfunction."
+        )
+
+    df_all = pd.concat(frames, axis=0, ignore_index=True)
+
+    if rename_map:
+        df_all = df_all.rename(columns=rename_map)
+    if keep_cols:
+        missing = [c for c in keep_cols if c not in df_all.columns]
+        if missing:
+            raise RuntimeError(f"keep_cols contains missing columns: {missing}")
+        df_all = df_all[keep_cols]
+
+    for c in sort_by:
+        if c not in df_all.columns:
+            raise RuntimeError(f"sort_by column '{c}' not found in frame.")
+    df_all = df_all.sort_values(by=sort_by, kind="mergesort").reset_index(drop=True)
+
+    # infer malfunction from sources if not explicitly provided
+    def infer_mal_from_sources(sources: List[str]) -> Optional[str]:
+        for s in sources:
+            m = re.search(r"(FD\d{3})", s, re.IGNORECASE)
+            if m:
+                return m.group(1).upper()
+        return None
+
+    mal = wanted_mal or infer_mal_from_sources(used_files) or "FD000"
+
+    engines = df_all[engine_col].unique().tolist()
+    counts = {}
+
+    for eng in engines:
+        g = df_all[df_all[engine_col] == eng]
+
+        subdir = dname_tpl.format(engine_id=eng, malfunction=mal)
+        out_dir = Path(parsed_dir) / subdir if subdir else Path(parsed_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        fname = fname_tpl.format(engine_id=eng, malfunction=mal)
+        out_path = out_dir / fname
+
+        if out_format == "parquet":
+            g.to_parquet(out_path, index=False)
+        elif out_format == "csv":
+            g.to_csv(out_path, index=False)
+        else:
+            raise RuntimeError(f"Unsupported output format: {out_format}")
+
+        counts[str(eng)] = int(len(g))
+        log.info(f"Wrote parsed engine file: {out_path}  (rows={len(g)})")
+
+    manifest = {
+        "engine_col": engine_col,
+        "cycle_col": cycle_col,
+        "malfunction": mal,
+        "engines": engines,
+        "rows_per_engine": counts,
+        "columns": list(df_all.columns),
+        "source_files": used_files,
+        "output": {"format": out_format, "filename_template": fname_tpl, "directory_template": dname_tpl},
+    }
+    (Path(parsed_dir) / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    log.info(f"Parsing complete. Engines={len(engines)}  Malfunction={mal}  Source files={len(used_files)}  Out={parsed_dir}")
+
+================================================================================
+# FILE: src\__init__.py
+================================================================================
+
+================================================================================
+# FILE: src\cli\__init__.py
+================================================================================
+
+================================================================================
+# FILE: src\cli\pm.py
+================================================================================
+# FILE: src/cli/pm.py
+import json
+import hashlib
+from datetime import datetime
 import typer
+from typing import List, Optional
+
 from src.core.config import ProjectCfg
 from src.core.io import ArtifactStore
 from src.core.stages import run_stages
@@ -96,30 +1070,174 @@ from src.preprocessing.window import WindowStage
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 
-@app.command()
-def pipeline(config: str = "projects/TORBOFAN/configs.yaml", root: str = "."):
-    cfg = ProjectCfg.from_yaml(config)
+def _short_hash(obj: dict, length: int = 8) -> str:
+    blob = json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha1(blob).hexdigest()[:length]
+
+def _run_pipeline(
+    *,
+    project: str,
+    config: Optional[List[str]],
+    config_dir: Optional[str],
+    root: str,
+    run_id: Optional[str],
+    skip_if_exists: bool,
+    force: bool,
+):
+    # load config
+    if config:
+        cfg = ProjectCfg.from_files(config)
+    elif config_dir:
+        cfg = ProjectCfg.from_dir(config_dir)
+    else:
+        cfg = ProjectCfg.from_dir(f"projects/{project}/configs")
+
+    mal = ((cfg.parsing or {}).get("malfunction") or "AUTO").upper()
+    run_params = {
+        "dataset": cfg.dataset_name,
+        "malfunction": mal,
+        "split": cfg.split or {},
+        "normalize": cfg.normalize or {},
+        "windowing": cfg.windowing or {},
+    }
+    param_hash = _short_hash(run_params)
+
     store = ArtifactStore(root, cfg.paths.model_dump())
-    run_stages([ParseStage(cfg, store),
-                SplitStage(cfg, store),
-                NormalizeStage(cfg, store),
-                WindowStage(cfg, store)])
+
+    # force overrides skip
+    if force:
+        skip_if_exists = False
+
+    existing = store.get_experiment_run_id(mal, param_hash)
+    if skip_if_exists and existing and store.experiment_is_complete(mal, existing):
+        print(f"[run] Found existing COMPLETED run for same parameters: run_id={existing} (mal={mal}, hash={param_hash}). Skipping pipeline.")
+        return
+
+    auto_id = f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{mal}-{param_hash}"
+    rid = run_id or auto_id
+    store.run_id = rid
+
+    print(f"[run] run_id={store.run_id}  dataset={cfg.dataset_name}  malfunction={mal}  hash={param_hash}")
+
+    run_stages([
+        ParseStage(cfg, store),
+        SplitStage(cfg, store),
+        NormalizeStage(cfg, store),
+        WindowStage(cfg, store),
+    ])
+
+    store.set_experiment_run_id(mal, param_hash, store.run_id)
+
+# -------- Root style (no subcommand) --------
+@app.callback(invoke_without_command=True)
+def _root(
+    ctx: typer.Context,
+    # Accept an optional positional word for compatibility (e.g., "pipeline")
+    cmd: Optional[str] = typer.Argument(None, help="(compat) pass 'pipeline' or leave empty"),
+    project: str = typer.Option("TURBOFAN", help="Project name (projects/<project>/)"),
+    config: List[str] = typer.Option(None, "--config", "-c", help="One or more YAML files to merge"),
+    config_dir: Optional[str] = typer.Option(None, "--config-dir", help="Directory with multiple YAMLs"),
+    root: str = typer.Option(".", help="Project root for artifact paths"),
+    run_id: Optional[str] = typer.Option(None, help="Optional custom run_id (otherwise auto)"),
+    skip_if_exists: bool = typer.Option(True, "--skip-if-exists/--no-skip-if-exists", help="Skip if an identical completed run exists"),
+    force: bool = typer.Option(False, "--force", "-f", help="Ignore existing completed runs and re-run"),
+):
+    # If a subcommand is used, don't run here.
+    if ctx.invoked_subcommand:
+        return
+    # Swallow a stray "pipeline" positional word for compatibility.
+    if cmd and cmd.lower() not in ("pipeline",):
+        raise typer.BadParameter(f"Unexpected argument: {cmd}")
+    return _run_pipeline(
+        project=project,
+        config=config,
+        config_dir=config_dir,
+        root=root,
+        run_id=run_id,
+        skip_if_exists=skip_if_exists,
+        force=force,
+    )
+
+# -------- Subcommand style --------
+@app.command()
+def pipeline(
+    project: str = typer.Option("TURBOFAN", help="Project name (projects/<project>/)"),
+    config: List[str] = typer.Option(None, "--config", "-c", help="One or more YAML files to merge"),
+    config_dir: Optional[str] = typer.Option(None, "--config-dir", help="Directory with multiple YAMLs"),
+    root: str = typer.Option(".", help="Project root for artifact paths"),
+    run_id: Optional[str] = typer.Option(None, help="Optional custom run_id (otherwise auto)"),
+    skip_if_exists: bool = typer.Option(True, "--skip-if-exists/--no-skip-if-exists", help="Skip if an identical completed run exists"),
+    force: bool = typer.Option(False, "--force", "-f", help="Ignore existing completed runs and re-run"),
+):
+    return _run_pipeline(
+        project=project,
+        config=config,
+        config_dir=config_dir,
+        root=root,
+        run_id=run_id,
+        skip_if_exists=skip_if_exists,
+        force=force,
+    )
 
 if __name__ == "__main__":
     app()
 
 ================================================================================
-# FILE: pm\core\__init__.py
+# FILE: src\cli\viz.py
+================================================================================
+# FILE: src/cli/viz.py
+import typer
+from typing import Optional
+from dash import Dash, dcc, html
+
+from src.viz import shared
+from src.viz import processed_vs_normalized as tab_pvn
+
+app = typer.Typer(add_completion=False, no_args_is_help=True)
+
+@app.command()
+def main(
+    cmd: Optional[str] = typer.Argument(None, help="(compat) pass 'dash' or leave empty"),
+    project: str = typer.Option("TURBOFAN", help="Project name"),
+    config_dir: str = typer.Option(..., "--config-dir", help="Directory with YAML configs"),
+    root: str = typer.Option(".", help="Project root (base for outputs)"),
+    malfunction: Optional[str] = typer.Option(None, help="FD00* (defaults to parsing.malfunction)"),
+    run_id: Optional[str] = typer.Option(None, help="Run id (default = latest normalized/processed)"),
+    host: str = typer.Option("127.0.0.1", help="Host to bind"),
+    port: int = typer.Option(8050, help="Port"),
+    debug: bool = typer.Option(False, help="Dash debug"),
+):
+    # Initialize dynamic paths (no hard-coding)
+    shared.init_context(config_dir=config_dir, root=root, malfunction=malfunction, run_id=run_id)
+
+    app_dash = Dash(__name__)
+    app_dash.layout = html.Div([
+        dcc.Tabs(
+            id="tabs",
+            value="tab-processed-vs-normalized",
+            children=[tab_pvn.layout],
+        )
+    ])
+
+    tab_pvn.register_callbacks(app_dash)
+    app_dash.run(host=host, port=port, debug=debug)
+
+if __name__ == "__main__":
+    app()
+
+================================================================================
+# FILE: src\core\__init__.py
 ================================================================================
 
 ================================================================================
-# FILE: pm\core\config.py
+# FILE: src\core\config.py
 ================================================================================
 from __future__ import annotations
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 from pydantic import BaseModel, Field
-import yaml
 from pathlib import Path
+import yaml
+import copy
 
 class PathsCfg(BaseModel):
     raw: str
@@ -128,49 +1246,79 @@ class PathsCfg(BaseModel):
     normalized: str
     windows: str
     plots: str
-    scalers: str = Field("outputs/models")
-    boundary_models: str = Field("outputs/risk")
-
-class BoundaryCfg(BaseModel):
-    alpha: float = 0.2
-    cal_fraction: float = 0.2
-    seed: int = 42
-
-class SmoothingCfg(BaseModel):
-    enabled: bool = False
-    method: str = "moving_average"
-    window: int = 5
-    center: bool = True
-
-class DiffusionCfg(BaseModel):
-    H: int = 8
-    gamma: float = 0.85
-    epochs: int = 10
-    batch: int = 64
-    lr: float = 3e-4
-    weight_decay: float = 0.05
+    scalers: str = Field(default="outputs/models")
+    boundary_models: str = Field(default="outputs/models")
+    statistics: str = Field(default="outputs/statistics")
 
 class ProjectCfg(BaseModel):
-    dataset_name: str = "turbofan"
+    dataset_name: str = "TURBOFAN"
     paths: PathsCfg
+
     parsing: Optional[Dict[str, Any]] = None
-    boundary: BoundaryCfg = BoundaryCfg()
-    smoothing: SmoothingCfg = SmoothingCfg()
-    diffusion: Optional[DiffusionCfg] = None
+    split: Optional[Dict[str, Any]] = None
+    normalize: Optional[Dict[str, Any]] = None
+    windowing: Optional[Dict[str, Any]] = None
+    encoder: Optional[Dict[str, Any]] = None
+    forecaster: Optional[Dict[str, Any]] = None
+    scoring: Optional[Dict[str, Any]] = None
+
+    raw: Dict[str, Any] = Field(default_factory=dict)
 
     @staticmethod
     def from_yaml(path: str | Path) -> "ProjectCfg":
-        data = yaml.safe_load(Path(path).read_text()) or {}
-        return ProjectCfg(**data)
+        data = _load_yaml(path)
+        cfg = ProjectCfg(**data)
+        cfg.raw = data
+        return cfg
+
+    @staticmethod
+    def from_files(files: List[str | Path]) -> "ProjectCfg":
+        merged: Dict[str, Any] = {}
+        for f in files:
+            merged = _deep_merge(merged, _load_yaml(f))
+        cfg = ProjectCfg(**merged)
+        cfg.raw = merged
+        return cfg
+
+    @staticmethod
+    def from_dir(dir_path: str | Path) -> "ProjectCfg":
+        p = Path(dir_path)
+        order = ["paths.yaml", "processing.yaml", "encoder.yaml", "forecaster.yaml", "scoring.yaml"]
+        merged: Dict[str, Any] = {}
+        for name in order:
+            f = p / name
+            if f.exists():
+                merged = _deep_merge(merged, _load_yaml(f))
+        for extra in sorted(p.glob("*.yaml")):
+            if extra.name not in order:
+                merged = _deep_merge(merged, _load_yaml(extra))
+        cfg = ProjectCfg(**merged)
+        cfg.raw = merged
+        return cfg
+
+def _load_yaml(path: str | Path) -> Dict[str, Any]:
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    if not isinstance(data, dict):
+        raise ValueError(f"YAML root must be a mapping: {path}")
+    return data
+
+def _deep_merge(a: Dict[str, Any], b: Dict[str, Any]) -> Dict[str, Any]:
+    out = copy.deepcopy(a)
+    for k, v in b.items():
+        if k in out and isinstance(out[k], dict) and isinstance(v, dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
 
 ================================================================================
-# FILE: pm\core\io.py
+# FILE: src\core\io.py
 ================================================================================
 from __future__ import annotations
 import os, tempfile, shutil
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 from src.core.logging import get_logger
 
 log = get_logger("ArtifactStore")
@@ -185,15 +1333,65 @@ class Paths:
     plots: str
     scalers: str
     boundary_models: str
+    statistics: str
 
 class ArtifactStore:
-    def __init__(self, root: str, paths: Dict[str, str]):
+    def __init__(self, root: str, paths: Dict[str, str], run_id: Optional[str] = None):
         self.root = Path(root)
         self.paths = {k: self.root / v for k, v in paths.items()}
         for p in self.paths.values():
             p.mkdir(parents=True, exist_ok=True)
+        self.run_id = run_id or "RUN"
 
+    # ---------- run-aware helpers ----------
+    def stage_base(self, key: str, malfunction: Optional[str] = None) -> Path:
+        base = self.paths[key]
+        return base / malfunction.upper() if malfunction else base
+
+    def stage_dir(self, key: str, malfunction: str, run_id: Optional[str] = None) -> Path:
+        rid = run_id or self.run_id
+        d = self.stage_base(key, malfunction) / rid
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+
+    def read_latest_pointer(self, key: str, malfunction: str) -> str | None:
+        p = self.stage_base(key, malfunction) / "LATEST"
+        if p.exists():
+            try:
+                rid = p.read_text(encoding="utf-8").strip()
+                return rid or None
+            except Exception:
+                return None
+        return None
+
+    def stats_dir(self, malfunction: str, run_id: Optional[str] = None) -> Path:
+        rid = run_id or self.run_id
+        d = self.paths["statistics"] / malfunction.upper() / rid
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def model_group_dir(self, group: str, malfunction: str, run_id: Optional[str] = None) -> Path:
+        rid = run_id or self.run_id
+        d = self.paths["scalers"] / group / malfunction.upper() / rid
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def write_latest_pointer(self, key: str, malfunction: str, run_id: Optional[str] = None) -> None:
+        rid = run_id or self.run_id
+        base = self.stage_base(key, malfunction)
+        base.mkdir(parents=True, exist_ok=True)
+        (base / "LATEST").write_text(rid, encoding="utf-8")
+
+    def write_latest_pointer_stats(self, malfunction: str, run_id: Optional[str] = None) -> None:
+        rid = run_id or self.run_id
+        base = self.paths["statistics"] / malfunction.upper()
+        base.mkdir(parents=True, exist_ok=True)
+        (base / "LATEST").write_text(rid, encoding="utf-8")
+
+    # ---------- misc ----------
     def p(self, key: str) -> Path:
+        # legacy accessor to the *root* path (not run-aware)
         return self.paths[key]
 
     @staticmethod
@@ -205,10 +1403,66 @@ class ArtifactStore:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(tmp), str(dest))
 
+
+    def _exp_index_path(self, malfunction: str) -> Path:
+        d = self.paths["statistics"] / malfunction.upper()
+        d.mkdir(parents=True, exist_ok=True)
+        return d / "EXPERIMENTS.json"
+
+    def get_experiment_run_id(self, malfunction: str, param_hash: str) -> str | None:
+        p = self._exp_index_path(malfunction)
+        if not p.exists():
+            return None
+        try:
+            import json
+            data = json.loads(p.read_text(encoding="utf-8") or "{}")
+            return data.get(param_hash)
+        except Exception:
+            return None
+
+    def set_experiment_run_id(self, malfunction: str, param_hash: str, run_id: str) -> None:
+        p = self._exp_index_path(malfunction)
+        try:
+            import json
+            data = {}
+            if p.exists():
+                data = json.loads(p.read_text(encoding="utf-8") or "{}")
+            data[param_hash] = run_id
+            p.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+
+    # Return the run dir for a stage without creating it
+    def stage_run_dir(self, key: str, malfunction: str, run_id: str) -> Path:
+        return self.stage_base(key, malfunction) / run_id
+
+    def experiment_is_complete(self, malfunction: str, run_id: str) -> bool:
+        for key in ("parsed", "processed", "normalized", "windows"):
+            done = self.stage_run_dir(key, malfunction, run_id) / "DONE"
+            if not done.exists():
+                return False
+        return True
+
+# Clear dir contents; recreate dir
+def clear_dir(path: Path) -> None:
+    if path.exists():
+        for entry in path.iterdir():
+            try:
+                if entry.is_dir():
+                    shutil.rmtree(entry, ignore_errors=True)
+                else:
+                    entry.unlink(missing_ok=True)
+            except Exception:
+                try:
+                    shutil.rmtree(entry, ignore_errors=True)
+                except Exception:
+                    pass
+    path.mkdir(parents=True, exist_ok=True)
+
 ================================================================================
-# FILE: pm\core\logging.py
+# FILE: src\core\logging.py
 ================================================================================
-import logging, datetime
+import logging
 
 def get_logger(name: str) -> logging.Logger:
     logger = logging.getLogger(name)
@@ -222,7 +1476,7 @@ def get_logger(name: str) -> logging.Logger:
     return logger
 
 ================================================================================
-# FILE: pm\core\registry.py
+# FILE: src\core\registry.py
 ================================================================================
 ENCODERS = {}
 FORECASTERS = {}
@@ -241,7 +1495,7 @@ register_scorer    = lambda name: register(SCORERS, name)
 register_reducer   = lambda name: register(REDUCERS, name)
 
 ================================================================================
-# FILE: pm\core\stages.py
+# FILE: src\core\stages.py
 ================================================================================
 from __future__ import annotations
 from abc import ABC, abstractmethod
@@ -259,11 +1513,11 @@ def run_stages(stages) -> None:
         s.run()
 
 ================================================================================
-# FILE: pm\encoders\__init__.py
+# FILE: src\encoders\__init__.py
 ================================================================================
 
 ================================================================================
-# FILE: pm\encoders\vae.py
+# FILE: src\encoders\vae.py
 ================================================================================
 from src.core.registry import register_encoder
 from src.core.logging import get_logger
@@ -280,11 +1534,11 @@ class VAEEncoder:
         encode_latent(config=self.cfg.model_dump(), windows_dir=windows_dir, out_dir=out_dir)
 
 ================================================================================
-# FILE: pm\forecasters\__init__.py
+# FILE: src\forecasters\__init__.py
 ================================================================================
 
 ================================================================================
-# FILE: pm\forecasters\diffusion_delta.py
+# FILE: src\forecasters\diffusion_delta.py
 ================================================================================
 from src.core.registry import register_forecaster
 @register_forecaster("diffusion_delta")
@@ -298,81 +1552,648 @@ class DiffusionDelta:
         generate_paths_for_engine(config=self.cfg.model_dump(), windows_dir=windows_dir, out_dir=out_dir)
 
 ================================================================================
-# FILE: pm\preprocessing\__init__.py
+# FILE: src\preprocessing\__init__.py
 ================================================================================
 
 ================================================================================
-# FILE: pm\preprocessing\normalize.py
+# FILE: src\preprocessing\normalize.py
 ================================================================================
+# FILE: src/preprocessing/normalize.py
+from __future__ import annotations
+from pathlib import Path
+import re
+import json
+from typing import Dict, Any, List, Optional
+
+import numpy as np
+import pandas as pd
+
+from src.core.io import clear_dir
 from src.core.stages import Stage
 from src.core.logging import get_logger
+
 log = get_logger("NormalizeStage")
+
+
+def _ensure_dir(p: Path) -> None:
+    p.mkdir(parents=True, exist_ok=True)
+
+
+def _feature_cols(df: pd.DataFrame, engine_col: str, cycle_col: str) -> List[str]:
+    """
+    Return numeric feature columns, excluding id/cycle/label.
+    """
+    numeric = df.select_dtypes(include=[np.number]).columns.tolist()
+    exclude = {engine_col, cycle_col, "label"}
+    return [c for c in numeric if c not in exclude]
+
+
+def _extract_mal_engine_split(name: str) -> tuple[str, str, str]:
+    """
+    engine_FD001_12__train.parquet  -> ('FD001','12','train')
+    """
+    stem = Path(name).stem
+    m = re.match(r"engine_([A-Za-z0-9]+)_(.+)__([A-Za-z]+)$", stem, re.IGNORECASE)
+    if m:
+        return m.group(1).upper(), m.group(2), m.group(3).lower()
+    return "FD000", stem.replace("engine_", ""), "train"
+
 
 class NormalizeStage(Stage):
     def run(self) -> None:
-        from legacy.data_preprocessing.normalize import normalize_all
-        processed = str(self.store.p("processed"))
-        normalized = str(self.store.p("normalized"))
-        normalize_all(processed, normalized, config=self.cfg.model_dump())
+        cfg = self.cfg.raw
+        parsing = cfg.get("parsing") or {}
+        norm_cfg = self.cfg.normalize or {}
+        split_cfg = self.cfg.split or {}
+
+        engine_col = parsing.get("engine_col", "engine_id")
+        cycle_col = parsing.get("cycle_col", "cycle")
+        method = (norm_cfg.get("method") or "zscore").lower()  # zscore|minmax
+        per_engine = bool(norm_cfg.get("per_engine", True))
+
+        # paths (run-aware)
+        mal = ((self.cfg.parsing or {}).get("malfunction") or "FD000").upper()
+        processed = Path(self.store.stage_dir("processed", mal))
+        norm_root = Path(self.store.stage_dir("normalized", mal))
+        stats_model = Path(self.store.model_group_dir("normalization", mal))  # models/normalization/<MAL>/<run>/
+        stats_store = Path(self.store.stats_dir(mal))  # statistics/<MAL>/<run>/
+        _ensure_dir(norm_root)
+        _ensure_dir(stats_model)
+        _ensure_dir(stats_store)
+
+        # templates
+        split_out = (split_cfg.get("output") or {})
+        split_tpl = split_out.get("filename_template") or "engine_{malfunction}_{engine_id}__{split}.parquet"
+        norm_out = (norm_cfg.get("output") or {})
+        norm_tpl = norm_out.get("filename_template") or split_tpl
+
+        if (self.cfg.normalize or {}).get("clear_output", False):
+            log.info(f"Clearing normalized (run): {norm_root}")
+            clear_dir(norm_root)
+            log.info(f"Clearing scaler model (run): {stats_model}")
+            clear_dir(stats_model)
+            log.info(f"Clearing statistics (run): {stats_store}")
+            clear_dir(stats_store)
+
+        # discover processed train/test files (flat)
+        train_glob = (
+            split_tpl.replace("{malfunction}", "*")
+            .replace("{engine_id}", "*")
+            .replace("{split}", "train")
+        )
+        test_glob = (
+            split_tpl.replace("{malfunction}", "*")
+            .replace("{engine_id}", "*")
+            .replace("{split}", "test")
+        )
+        train_files = sorted(processed.glob(train_glob))
+        test_files = sorted(processed.glob(test_glob))
+
+        if not train_files:
+            log.warning(f"No train data found matching {train_glob} inside {processed}")
+            return
+
+        log.info(f"Computing normalization stats: method={method} per_engine={per_engine}")
+
+        # Always compute GLOBAL stats from all train files (fallback if per-engine not available)
+        stats: Dict[str, Any] = {"method": method, "per_engine": per_engine, "by_engine": {}, "global": {}}
+
+        # Read/sort train files once so we can produce both per-engine and global stats
+        train_dfs: List[tuple[Path, pd.DataFrame]] = []
+        for fp in train_files:
+            df = pd.read_parquet(fp)
+            if cycle_col in df.columns:
+                df = df.sort_values([cycle_col], kind="mergesort").reset_index(drop=True)
+            train_dfs.append((fp, df))
+
+        # Per-engine stats (if requested)
+        if per_engine:
+            for fp, df in train_dfs:
+                if len(df) == 0:
+                    continue
+                eng_key = (
+                    str(df[engine_col].iloc[0])
+                    if engine_col in df.columns and len(df)
+                    else Path(fp).stem
+                )
+                feats = _feature_cols(df, engine_col, cycle_col)
+                if not feats:
+                    continue
+                if method == "zscore":
+                    mean = df[feats].mean().to_dict()
+                    std = df[feats].std(ddof=0).replace(0, 1.0).to_dict()
+                    stats["by_engine"][eng_key] = {"mean": mean, "std": std}
+                else:
+                    vmin = df[feats].min().to_dict()
+                    vmax = df[feats].max().to_dict()
+                    for k in feats:
+                        if vmax[k] == vmin[k]:
+                            vmax[k] = vmin[k] + 1.0
+                    stats["by_engine"][eng_key] = {"min": vmin, "max": vmax}
+
+        # Global stats (always)
+        if train_dfs:
+            df_all = pd.concat([df for _, df in train_dfs], ignore_index=True)
+            feats_all = _feature_cols(df_all, engine_col, cycle_col)
+            if feats_all:
+                if method == "zscore":
+                    mean = df_all[feats_all].mean().to_dict()
+                    std = df_all[feats_all].std(ddof=0).replace(0, 1.0).to_dict()
+                    stats["global"] = {"mean": mean, "std": std}
+                else:
+                    vmin = df_all[feats_all].min().to_dict()
+                    vmax = df_all[feats_all].max().to_dict()
+                    for k in feats_all:
+                        if vmax[k] == vmin[k]:
+                            vmax[k] = vmin[k] + 1.0
+                    stats["global"] = {"min": vmin, "max": vmax}
+        else:
+            log.warning("No train data found to compute normalization stats; global stats remain empty.")
+
+        # write scaler stats to models AND to statistics
+        stats_json = json.dumps(stats, indent=2)
+        (stats_model / "stats.json").write_text(stats_json, encoding="utf-8")
+        (stats_store / "stats.json").write_text(stats_json, encoding="utf-8")
+        log.info(f"Saved normalization stats: {stats_model / 'stats.json'} and {stats_store / 'stats.json'}")
+
+        def _apply(df: pd.DataFrame, eng: str) -> pd.DataFrame:
+            feats = _feature_cols(df, engine_col, cycle_col)
+            if not feats:
+                return df
+
+            # Choose per-engine stats if available (and configured), else fallback to global
+            s: Optional[Dict[str, Any]] = None
+            if per_engine:
+                s = stats["by_engine"].get(eng)
+                if s is None:
+                    log.warning(f"[normalize] Missing per-engine stats for engine={eng}; falling back to GLOBAL.")
+                    s = stats.get("global")
+            else:
+                s = stats.get("global")
+
+            if not s:
+                # absolute fallback: compute on-the-fly zscore to avoid crashing
+                log.warning(f"[normalize] No usable stats (global/per-engine). Using on-the-fly zscore for engine={eng}.")
+                dd = df.copy()
+                mean = dd[feats].mean()
+                std = dd[feats].std(ddof=0).replace(0, 1.0)
+                dd[feats] = (dd[feats] - mean) / std
+                return dd
+
+            dd = df.copy()
+            if "mean" in s and "std" in s:
+                mean = pd.Series(s["mean"]).reindex(feats).fillna(0.0)
+                std = pd.Series(s["std"]).reindex(feats).replace(0, 1.0).fillna(1.0)
+                dd[feats] = (dd[feats] - mean) / std
+            elif "min" in s and "max" in s:
+                vmin = pd.Series(s["min"]).reindex(feats).fillna(0.0)
+                vmax = pd.Series(s["max"]).reindex(feats).fillna(1.0)
+                den = (vmax - vmin).replace(0, 1.0)
+                dd[feats] = (dd[feats] - vmin) / den
+            else:
+                # unexpected shape; do on-the-fly
+                log.warning(f"[normalize] Stats dict missing expected keys for engine={eng}; using on-the-fly zscore.")
+                mean = dd[feats].mean()
+                std = dd[feats].std(ddof=0).replace(0, 1.0)
+                dd[feats] = (dd[feats] - mean) / std
+
+            return dd
+
+        # ----- apply to all train/test files and write -----
+        for fp in train_files + test_files:
+            log.info(f"Normalizing file: {fp}")
+            df = pd.read_parquet(fp)
+            if cycle_col in df.columns:
+                df = df.sort_values([cycle_col], kind="mergesort").reset_index(drop=True)
+
+            mal_name, eng_from_name, split = _extract_mal_engine_split(fp.name)
+            eng_key = (
+                str(df[engine_col].iloc[0])
+                if engine_col in df.columns and len(df)
+                else eng_from_name
+            )
+
+            df_norm = _apply(df, eng_key)
+            out_fp = norm_root / (norm_tpl.format(malfunction=mal_name, engine_id=eng_from_name, split=split))
+            df_norm.to_parquet(out_fp, index=False)
+            log.info(f"Wrote normalized file: {out_fp}")
+
+        # pointers + DONE markers
+        self.store.write_latest_pointer("normalized", mal)
+        # Convenience pointer inside scalers group path (same convention you already use)
+        self.store.write_latest_pointer("scalers", f"normalization/{mal}")
+        self.store.write_latest_pointer_stats(mal)
+        (norm_root / "DONE").touch()
         log.info("Normalization completed.")
 
 ================================================================================
-# FILE: pm\preprocessing\parse.py
+# FILE: src\preprocessing\parse.py
 ================================================================================
+from __future__ import annotations
+from importlib import import_module
+from pathlib import Path
+from src.core.io import clear_dir
 from src.core.stages import Stage
 from src.core.logging import get_logger
+
+# --- bootstrap import paths for VS Code runs ---
+from pathlib import Path
+import sys
+THIS_FILE = Path(__file__).resolve()
+REPO_ROOT = THIS_FILE.parents[2]          # <repo>/
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))    # makes both 'src' and 'projects' importable
+# -----------------------------------------------
+
 log = get_logger("ParseStage")
 
 class ParseStage(Stage):
     def run(self) -> None:
-        # defer to legacy implementation
-        from legacy.data_preprocessing.parse import parse_all
-        raw   = str(self.store.p("raw"))
-        parsed= str(self.store.p("parsed"))
-        cfg   = self.cfg.model_dump()
-        parse_all(raw, parsed, cfg)
+        project = getattr(self.cfg, "dataset_name", None) or (self.cfg.raw.get("dataset_name") if hasattr(self.cfg, "raw") else None)
+        if not project:
+            raise RuntimeError("dataset_name not found in config; set it in paths.yaml (e.g., TURBOFAN).")
+
+        mod_path = f"projects.{project}.parser"
+        try:
+            mod = import_module(mod_path)
+        except ModuleNotFoundError as e:
+            raise RuntimeError(f"Project parser not found: {mod_path}. Create projects/{project}/parser.py") from e
+
+        if not hasattr(mod, "parse_all"):
+            raise RuntimeError(f"{mod_path} must define parse_all(raw_dir: str, parsed_dir: str, cfg: dict)")
+
+        raw_dir = str(self.store.p("raw"))
+        cfg_dict = getattr(self.cfg, "raw", {})  # merged config
+        mal = ((self.cfg.parsing or {}).get("malfunction") or "FD000").upper()
+
+        # run-aware output dir: data/02_parsed/<MAL>/<run_id>/
+        parsed_dir = self.store.stage_dir("parsed", mal)
+        if (self.cfg.parsing or {}).get("clear_output", False):
+            log.info(f"Clearing parsed dir (run): {parsed_dir}")
+            clear_dir(Path(parsed_dir))
+
+        log.info(f"[run={self.store.run_id}] Parsing project={project}  raw={raw_dir}  -> parsed={parsed_dir}")
+        mod.parse_all(raw_dir, str(parsed_dir), cfg_dict)
+        self.store.write_latest_pointer("parsed", mal)
+        (Path(parsed_dir) / "DONE").touch()
         log.info("Parsing completed.")
 
 ================================================================================
-# FILE: pm\preprocessing\split.py
+# FILE: src\preprocessing\split.py
 ================================================================================
+# FILE: src/preprocessing/split.py
+from __future__ import annotations
+from pathlib import Path
+import re
+import numpy as np
+import pandas as pd
+from typing import Dict, Any, List, Tuple
+
+from src.core.io import clear_dir
 from src.core.stages import Stage
 from src.core.logging import get_logger
+
 log = get_logger("SplitStage")
+
+def _ensure_dir(p: Path): p.mkdir(parents=True, exist_ok=True)
+
+def _extract_mal_engine_from_parsed_name(name: str) -> tuple[str, str]:
+    # 'engine_FD001_12.parquet' -> ('FD001', '12')
+    stem = Path(name).stem
+    m = re.match(r"engine_([A-Za-z0-9]+)_(.+)$", stem, re.IGNORECASE)
+    if m:
+        return m.group(1).upper(), m.group(2)
+    return "FD000", stem.replace("engine_", "")
+
+def _apply_phase_labels(
+    df: pd.DataFrame,
+    *,
+    cycle_col: str,
+    normal_p: float,
+    warning_p: float,
+    values: Dict[str, int],
+    overwrite: bool = False,
+) -> pd.DataFrame:
+    """
+    Assign labels by phases along the time axis:
+      - first normal_p  -> 'normal'
+      - next warning_p  -> 'warning'
+      - remaining       -> 'malfunction'
+
+    If a 'label' column already exists and overwrite=False, it is preserved.
+    """
+    if df.empty:
+        return df
+    if "label" in df.columns and not overwrite:
+        return df
+
+    n = int(len(df))
+    # sanitize proportions
+    q = max(0.0, min(1.0, float(normal_p)))
+    v = max(0.0, float(warning_p))
+    if q + v > 1.0:
+        v = max(0.0, 1.0 - q)
+
+    cut1 = int(np.floor(q * n))
+    cut2 = int(np.floor((q + v) * n))
+
+    normal_val = int(values.get("normal", 0))
+    warn_val   = int(values.get("warning", 1))
+    mal_val    = int(values.get("malfunction", 2))
+
+    # ensure chronological order
+    order = df.index
+    if cycle_col in df.columns:
+        order = df[cycle_col].sort_values(kind="mergesort").index
+
+    lab = np.full(n, mal_val, dtype=np.int16)
+    if cut1 > 0:
+        lab[0:cut1] = normal_val
+    if cut2 > cut1:
+        lab[cut1:cut2] = warn_val
+
+    out = df.copy()
+    # assign respecting the sorted order
+    out.loc[order, "label"] = lab
+    out["label"] = out["label"].astype("int16")
+    return out
 
 class SplitStage(Stage):
     def run(self) -> None:
-        from legacy.data_preprocessing.process import split_train_test
-        parsed = str(self.store.p("parsed"))
-        processed = str(self.store.p("processed"))
-        split_train_test(parsed, processed, train_ratio=0.8, seed=42, config=self.cfg.model_dump())
-        log.info("Split completed.")
+        cfg = self.cfg.raw
+        parsing = cfg.get("parsing") or {}
+        engine_col = parsing.get("engine_col", "engine_id")
+        cycle_col  = parsing.get("cycle_col",  "cycle")
+        split_cfg          = self.cfg.split or {}
+        mode               = (split_cfg.get("mode") or "by_engine").lower()
+        test_engine_ratio  = float(split_cfg.get("test_engine_ratio"))
+        num_test_engines   = split_cfg.get("num_test_engines")
+        train_trim_ratio   = float(split_cfg.get("train_trim_ratio"))
+        min_train_cycles   = int(split_cfg.get("min_train_cycles"))
+        reset_cycles       = (split_cfg.get("reset_cycles") or "per_file").lower()
+        seed               = int(split_cfg.get("seed"))
+
+        # --- phase labeling (read from config) ---
+        phases_cfg         = (split_cfg.get("phases") or {})
+        normal_p           = float(phases_cfg.get("normal_phase_proportion"))
+        warning_p          = float(phases_cfg.get("warning_phase_proportion"))
+        # malfunction_phase_proportion is implied by the remainder,
+        # but we accept it in config for clarity; no need to use it for cuts.
+        _ = phases_cfg.get("malfunction_phase_proportion", max(0.0, 1.0 - normal_p - warning_p))
+
+        label_values       = (split_cfg.get("label_values") or {"normal": 0, "warning": 1, "malfunction": 2})
+        overwrite_labels   = bool(split_cfg.get("overwrite_labels", False))
+
+        mal = ((self.cfg.parsing or {}).get("malfunction") or "FD000").upper()
+
+        parsed_run_dir = self.store.stage_dir("parsed", mal)  # input (same run)
+        out_root       = self.store.stage_dir("processed", mal)
+        if split_cfg.get("clear_output", False):
+            log.info(f"Clearing processed dir (run): {out_root}")
+            clear_dir(out_root)
+        _ensure_dir(out_root)
+
+        files = sorted(Path(parsed_run_dir).glob("*.parquet"))
+        if not files:
+            log.warning(f"No parsed engine parquet files found in {parsed_run_dir}")
+            return
+
+        # index files by engine
+        eng_to_file: Dict[str, Tuple[Path, str]] = {}
+        for fp in files:
+            mal_name, eng = _extract_mal_engine_from_parsed_name(fp.name)
+            eng_to_file[eng] = (fp, mal_name)
+
+        engines: List[str] = sorted(eng_to_file.keys())
+        if mode != "by_engine":
+            log.warning("split.mode != 'by_engine' — falling back to current file with by_engine semantics.")
+
+        # choose test engines (either by explicit count or ratio)
+        rng = np.random.default_rng(seed)
+        perm = engines.copy()
+        rng.shuffle(perm)
+
+        if num_test_engines is not None:
+            k = int(num_test_engines)
+        else:
+            k = int(round(test_engine_ratio * len(perm)))
+
+        # ensure both sides non-empty
+        if k <= 0: k = 1 if len(perm) > 1 else 0
+        if k >= len(perm): k = max(1, len(perm) - 1)
+
+        test_engs  = set(perm[:k])
+        train_engs = set(perm[k:])
+
+        log.info(
+            f"[split] engines={len(engines)}  test={len(test_engs)}  train={len(train_engs)}  "
+            f"(test_ratio={len(test_engs)/max(1,len(engines)):.3f}, train_trim={train_trim_ratio})"
+        )
+        log.info(
+            f"[labels] phases normal={normal_p:.3f}, warning={warning_p:.3f}, malfunction~={max(0.0,1.0-normal_p-warning_p):.3f} "
+            f"(values={label_values}, overwrite={overwrite_labels})"
+        )
+
+        wrote_train = wrote_test = 0
+
+        for eng in engines:
+            fp, mal_name = eng_to_file[eng]
+            df = pd.read_parquet(fp)
+            if cycle_col in df.columns:
+                df = df.sort_values([cycle_col], kind="mergesort").reset_index(drop=True)
+
+            n = len(df)
+            if n == 0:
+                log.warning(f"[skip empty] {fp}")
+                continue
+
+            if eng in test_engs:
+                # TEST = full run unchanged in content, optional cycle reset
+                out_df = df.copy()
+                if cycle_col in out_df.columns and reset_cycles in ("per_file", "per_split", "yes", "true"):
+                    out_df[cycle_col] = np.arange(len(out_df), dtype=np.int64)
+
+                # apply labels by phases
+                out_df = _apply_phase_labels(
+                    out_df,
+                    cycle_col=cycle_col,
+                    normal_p=normal_p,
+                    warning_p=warning_p,
+                    values=label_values,
+                    overwrite=overwrite_labels,
+                )
+
+                out_path = Path(out_root) / \
+                    (split_cfg.get("output", {}).get("filename_template") or "engine_{malfunction}_{engine_id}__{split}.parquet"
+                     ).format(malfunction=mal_name, engine_id=eng, split="test")
+                out_df.to_parquet(out_path, index=False)
+                wrote_test += 1
+                log.info(f"Wrote TEST (full): {out_path}  (rows={len(out_df)})")
+
+            else:
+                # TRAIN = first q% of the engine
+                n_train = int(round(train_trim_ratio * n))
+                n_train = max(min_train_cycles, min(n, n_train))
+                # ensure at least 1 row
+                n_train = max(1, n_train)
+                out_df = df.iloc[:n_train].copy()
+                if cycle_col in out_df.columns and reset_cycles in ("per_file", "per_split", "yes", "true"):
+                    out_df[cycle_col] = np.arange(len(out_df), dtype=np.int64)
+
+                # apply labels by phases
+                out_df = _apply_phase_labels(
+                    out_df,
+                    cycle_col=cycle_col,
+                    normal_p=normal_p,
+                    warning_p=warning_p,
+                    values=label_values,
+                    overwrite=overwrite_labels,
+                )
+
+                out_path = Path(out_root) / \
+                    (split_cfg.get("output", {}).get("filename_template") or "engine_{malfunction}_{engine_id}__{split}.parquet"
+                     ).format(malfunction=mal_name, engine_id=eng, split="train")
+                out_df.to_parquet(out_path, index=False)
+                wrote_train += 1
+                log.info(f"Wrote TRAIN (first {train_trim_ratio:.2f}): {out_path}  (rows={len(out_df)}/{n})")
+
+        self.store.write_latest_pointer("processed", mal)
+        (Path(out_root) / "DONE").touch()
+        log.info(f"Split completed. train_files={wrote_train}  test_files={wrote_test}")
 
 ================================================================================
-# FILE: pm\preprocessing\window.py
+# FILE: src\preprocessing\window.py
 ================================================================================
+from __future__ import annotations
+from pathlib import Path
+import re, json
+import numpy as np
+import pandas as pd
+
+from src.core.io import clear_dir
 from src.core.stages import Stage
 from src.core.logging import get_logger
 log = get_logger("WindowStage")
 
+def _ensure_dir(p: Path): p.mkdir(parents=True, exist_ok=True)
+
+def _extract_mal_engine_split(name: str) -> tuple[str, str, str]:
+    # engine_FD001_12__train.parquet  -> ('FD001','12','train')
+    stem = Path(name).stem
+    m = re.match(r"engine_([A-Za-z0-9]+)_(.+)__([a-zA-Z]+)$", stem, re.IGNORECASE)
+    if m:
+        return m.group(1).upper(), m.group(2), m.group(3).lower()
+    return "FD000", stem.replace("engine_", ""), "train"
+
 class WindowStage(Stage):
     def run(self) -> None:
-        from legacy.data_preprocessing.split_xy import make_windows
-        normalized = str(self.store.p("normalized"))
-        windows = str(self.store.p("windows"))
-        make_windows(normalized, windows, config=self.cfg.model_dump())
-        log.info("Windowing completed.")
+        cfg       = self.cfg.raw
+        parsing   = cfg.get("parsing")   or {}
+        win_cfg   = self.cfg.windowing   or {}
+
+        engine_col = parsing.get("engine_col", "engine_id")
+        cycle_col  = parsing.get("cycle_col",  "cycle")
+
+        # legacy names
+        L       = int(win_cfg.get("look_back", 100))
+        stride  = int(win_cfg.get("slide", 1))
+        horizon = int(win_cfg.get("future", 0))
+
+        out_cfg   = (win_cfg.get("output") or {})
+        fmt       = (out_cfg.get("format") or "npz").lower()  # npz|parquet
+        fname_tpl = out_cfg.get("filename_template") or "engine_{malfunction}_{engine_id}__{split}.npz"
+
+        mal       = ((self.cfg.parsing or {}).get("malfunction") or "FD000").upper()
+        norm_root = Path(self.store.stage_dir("normalized", mal))
+        win_root  = Path(self.store.stage_dir("windows", mal))
+        stats_dir = Path(self.store.stats_dir(mal))
+        _ensure_dir(win_root); _ensure_dir(stats_dir)
+
+        if (self.cfg.windowing or {}).get("clear_output", False):
+            log.info(f"Clearing windows dir (run): {win_root}")
+            clear_dir(win_root)
+            # keep statistics dir; it will be overwritten only for this run
+
+        files = sorted(norm_root.glob("*.parquet"))
+        meta = {"look_back": L, "slide": stride, "future": horizon, "format": fmt, "files": {}}
+
+        for fp in files:
+            log.info(f"Windowing from normalized file: {fp}")
+            df = pd.read_parquet(fp)
+            if cycle_col in df.columns:
+                df = df.sort_values([cycle_col], kind="mergesort")
+
+            mal_name, eng, split = _extract_mal_engine_split(fp.name)
+
+            feats = df.select_dtypes(include=[np.number]).columns.tolist()
+            feats = [c for c in feats if c not in {engine_col, cycle_col, "label"}]
+            X = df[feats].to_numpy(dtype=float)
+
+            n = len(df)
+            max_start = n - L - (horizon if horizon > 0 else 0) + 1
+            starts = range(0, max(0, max_start), stride)
+            windows, targets = [], []
+            for i in starts:
+                j = i + L
+                if j > n:
+                    break
+                windows.append(X[i:j])
+                if horizon > 0:
+                    t_idx = j + horizon - 1
+                    if t_idx >= n:
+                        break
+                    targets.append(X[t_idx])
+
+            Xw = np.array(windows, dtype=float)
+            Yw = np.array(targets, dtype=float) if horizon > 0 else None
+
+            out_path = win_root / fname_tpl.format(malfunction=mal_name, engine_id=eng, split=split)
+            if fmt == "npz":
+                if Yw is None:
+                    np.savez_compressed(out_path, X=Xw, features=np.array(feats))
+                else:
+                    np.savez_compressed(out_path, X=Xw, y=Yw, features=np.array(feats))
+            elif fmt == "parquet":
+                W = Xw.reshape((Xw.shape[0], -1))
+                cols = [f"{feat}_t{t}" for t in range(L) for feat in feats]
+                dfw = pd.DataFrame(W, columns=cols)
+                if Yw is not None:
+                    for k, feat in enumerate(feats):
+                        dfw[f"y_{feat}"] = Yw[:, k]
+                dfw.to_parquet(out_path, index=False)
+            else:
+                raise RuntimeError(f"Unsupported window output format: {fmt}")
+
+            log.info(f"Wrote windows: {out_path}  (windows={int(Xw.shape[0])}, look_back={L}, feats={len(feats)})")
+            meta["files"][str(out_path.name)] = {
+                "num_windows": int(Xw.shape[0]),
+                "num_features": int(len(feats)),
+                "split": split,
+                "malfunction": mal_name,
+                "engine_id": eng,
+            }
+
+        # write manifest inside windows run dir and duplicate to statistics
+        manifest_path = win_root / "manifest.json"
+        manifest_json = json.dumps(meta, indent=2)
+        manifest_path.write_text(manifest_json, encoding="utf-8")
+        (stats_dir / "manifest_windows.json").write_text(manifest_json, encoding="utf-8")
+
+        self.store.write_latest_pointer("windows", mal)
+        self.store.write_latest_pointer_stats(mal)
+        (win_root / "DONE").touch()
+        log.info(f"Windowing completed. Manifest: {manifest_path}")
 
 ================================================================================
-# FILE: pm\reducers\__init__.py
+# FILE: src\reducers\__init__.py
 ================================================================================
 
 ================================================================================
-# FILE: pm\scoring\__init__.py
+# FILE: src\scoring\__init__.py
 ================================================================================
 
 ================================================================================
-# FILE: pm\scoring\boundary_conformal.py
+# FILE: src\scoring\boundary_conformal.py
 ================================================================================
 from src.core.registry import register_scorer
 @register_scorer("boundary_conformal")
@@ -383,15 +2204,450 @@ class BoundaryConformal:
         build_boundary(emb_path, model_dir, config=self.cfg)
 
 ================================================================================
-# FILE: pm\viz\__init__.py
-================================================================================
-
-================================================================================
-# FILE: src\__init__.py
-================================================================================
-﻿from importlib import import_module as _im
-
-================================================================================
 # FILE: src\utils.py
 ================================================================================
-﻿from legacy.utils import *
+import os, shutil, logging, datetime, yaml
+
+def get_logger(name: str) -> logging.Logger:
+    logger = logging.getLogger(name)
+    if logger.handlers:
+        return logger
+    logger.setLevel(logging.INFO)
+    h = logging.StreamHandler()
+    h.setFormatter(logging.Formatter(
+        fmt="[%(_ts)s] %(levelname)s | %(name)s | %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    ))
+    # inject a timestamp without messing with default timefmt
+    class _Adapter(logging.LoggerAdapter):
+        def process(self, msg, kwargs):
+            extra = kwargs.get("extra", {})
+            extra["_ts"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            kwargs["extra"] = extra
+            return msg, kwargs
+    adapter = _Adapter(logger, {})
+    logger.addHandler(h)
+    return adapter  # behaves like a logger
+
+def clear_and_create_dir(path: str):
+    shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(path, exist_ok=True)
+
+def read_yaml(path: str) -> dict:
+    with open(path, "r", encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
+
+================================================================================
+# FILE: src\viz\processed_vs_normalized.py
+================================================================================
+# FILE: src/viz/processed_vs_normalized.py
+import os
+import re
+from typing import List, Tuple, Optional, Dict, Set
+
+import plotly.graph_objects as go
+from dash import dcc, html, Input, Output, State
+import pandas as pd
+
+from . import shared
+
+# Slightly narrower than before
+_PAGE_STYLE = {"maxWidth": "1000px", "width": "90vw", "margin": "0 auto"}
+
+layout = dcc.Tab(
+    label="Processed vs Normalized",
+    value="tab-processed-vs-normalized",
+    children=[
+        html.Div(
+            [
+                html.Div(
+                    [
+                        html.Label("Split"),
+                        dcc.Dropdown(id="pvn-split", clearable=False),
+                    ],
+                    style={"display": "inline-block", "width": "32%", "paddingRight": "8px"},
+                ),
+                html.Div(
+                    [
+                        html.Label("Malfunction"),
+                        dcc.Dropdown(id="pvn-mal", clearable=False),
+                    ],
+                    style={"display": "inline-block", "width": "32%", "paddingRight": "8px"},
+                ),
+                html.Div(
+                    [
+                        html.Label("Engine"),
+                        dcc.Dropdown(id="pvn-engine", clearable=False),
+                    ],
+                    style={"display": "inline-block", "width": "32%"},
+                ),
+
+                dcc.Graph(id="pvn-plot-processed",  style={"height": "45vh", "marginTop": "10px"}),
+                dcc.Graph(id="pvn-plot-normalized", style={"height": "45vh", "marginTop": "10px"}),
+            ],
+            style=_PAGE_STYLE,
+        ),
+    ],
+)
+
+# Accept both classic FD001-style and custom (e.g., AZURE) malfunction tags
+_FILENAME_RE = re.compile(r"^engine_([A-Za-z0-9]+)_(.+)__([A-Za-z]+)\.parquet$")
+
+def _parse_filename(fname: str) -> Optional[Tuple[str, str, str]]:
+    m = _FILENAME_RE.match(fname)
+    if not m:
+        return None
+    mal, eng, split = m.group(1).upper(), m.group(2), m.group(3).lower()
+    return mal, eng, split
+
+def _available_triplets() -> Set[Tuple[str, str, str]]:
+    """Return (mal, eng, split) that exist in BOTH processed and normalized."""
+    pdir, ndir = shared.PROCESSED_DIR, shared.NORMALIZED_DIR
+    if not (os.path.isdir(pdir) and os.path.isdir(ndir)):
+        return set()
+
+    def _as_set(d):
+        out = set()
+        for f in os.listdir(d):
+            if f.endswith(".parquet"):
+                parsed = _parse_filename(f)
+                if parsed:
+                    out.add(parsed)
+        return out
+
+    proc = _as_set(pdir)
+    norm = _as_set(ndir)
+    return proc.intersection(norm)
+
+def _by_split(trips: Set[Tuple[str, str, str]]) -> Dict[str, Set[Tuple[str, str, str]]]:
+    out: Dict[str, Set[Tuple[str, str, str]]] = {}
+    for t in trips:
+        out.setdefault(t[2], set()).add(t)
+    return out
+
+def _mals_for_split(trips: Set[Tuple[str, str, str]], split: str) -> List[str]:
+    return sorted({mal for (mal, _eng, sp) in trips if sp == split})
+
+def _engs_for_split_mal(trips: Set[Tuple[str, str, str]], split: str, mal: str) -> List[str]:
+    return sorted({eng for (m, eng, sp) in trips if sp == split and m == mal})
+
+def _fname(mal: str, eng: str, split: str) -> str:
+    return f"engine_{mal}_{eng}__{split}.parquet"
+
+def _sensor_columns(df: pd.DataFrame) -> List[str]:
+    non = {"engine_id", "cycle", "label"}
+    num = df.select_dtypes(include=["number"]).columns.tolist()
+    return [c for c in num if c not in non]
+
+def _vline_at_cycle(x):
+    return dict(type="line", x0=x, x1=x, yref="paper", y0=0, y1=1,
+                line=dict(width=1.5, dash="dot", color="#444"))
+
+def _cycle_from_hover(hd):
+    try:
+        return hd["points"][0]["x"] if hd and "points" in hd and hd["points"] else None
+    except Exception:
+        return None
+
+def _band_shapes(pdf: pd.DataFrame, ndf: pd.DataFrame):
+    # Prefer labels from the processed view; fall back to normalized if needed
+    sh = shared.build_label_bands(pdf)
+    if not sh:
+        sh = shared.build_label_bands(ndf)
+    return sh
+
+def register_callbacks(app):
+    # 1) Populate dependent dropdowns (split -> mal -> engine)
+    @app.callback(
+        Output("pvn-split", "options"),
+        Output("pvn-split", "value"),
+        Output("pvn-mal", "options"),
+        Output("pvn-mal", "value"),
+        Output("pvn-engine", "options"),
+        Output("pvn-engine", "value"),
+        Input("tabs", "value"),
+        Input("pvn-split", "value"),
+        Input("pvn-mal", "value"),
+        prevent_initial_call=False,
+    )
+    def populate_dropdowns(_tab_val, split_val, mal_val):
+        trips = _available_triplets()
+        if not trips:
+            return [], None, [], None, [], None
+
+        splits = sorted({sp for (_m, _e, sp) in trips})
+        split_cur = split_val if split_val in splits else (splits[0] if splits else None)
+
+        mals = _mals_for_split(trips, split_cur) if split_cur else []
+        mal_cur = mal_val if (mal_val in mals) else (mals[0] if mals else None)
+
+        engs = _engs_for_split_mal(trips, split_cur, mal_cur) if (split_cur and mal_cur) else []
+        eng_cur = engs[0] if engs else None
+
+        return (
+            [{"label": s, "value": s} for s in splits], split_cur,
+            [{"label": m, "value": m} for m in mals], mal_cur,
+            [{"label": e, "value": e} for e in engs], eng_cur
+        )
+
+    # 2) Plot updates
+    @app.callback(
+        Output("pvn-plot-processed", "figure"),
+        Output("pvn-plot-normalized", "figure"),
+        Input("pvn-split", "value"),
+        Input("pvn-mal", "value"),
+        Input("pvn-engine", "value"),
+        Input("pvn-plot-processed", "hoverData"),
+        Input("pvn-plot-normalized", "hoverData"),
+    )
+    def update_plots(split_val, mal_val, eng_val, hover_proc, hover_norm):
+        empty = go.Figure()
+        if not (split_val and mal_val and eng_val):
+            return empty, empty
+
+        filename = _fname(mal_val, eng_val, split_val)
+        p_path = os.path.join(shared.PROCESSED_DIR,  filename)
+        n_path = os.path.join(shared.NORMALIZED_DIR, filename)
+
+        pdf = shared._read_parquet_safe(p_path)
+        ndf = shared._read_parquet_safe(n_path)
+
+        if pdf.empty and ndf.empty:
+            return empty, empty
+
+        if "cycle" in pdf.columns: pdf = pdf.sort_values("cycle").reset_index(drop=True)
+        if "cycle" in ndf.columns: ndf = ndf.sort_values("cycle").reset_index(drop=True)
+
+        pplot = shared.thin_df(pdf, max_points=4000) if not pdf.empty else pdf
+        nplot = shared.thin_df(ndf, max_points=4000) if not ndf.empty else ndf
+
+        hover_cycle = _cycle_from_hover(hover_proc) or _cycle_from_hover(hover_norm)
+        shapes = _band_shapes(pdf, ndf)
+        shapes_p = list(shapes)
+        shapes_n = list(shapes)
+        if hover_cycle is not None:
+            vline = _vline_at_cycle(hover_cycle)
+            shapes_p.append(vline)
+            shapes_n.append(vline)
+
+        # Processed
+        fig_p = go.Figure()
+        for s in _sensor_columns(pplot) if not pplot.empty else []:
+            fig_p.add_trace(go.Scattergl(x=pplot["cycle"], y=pplot[s], mode="lines", name=s))
+        fig_p.update_layout(
+            title=f"Original (Processed) — {filename}",
+            xaxis_title="Cycle", yaxis_title="Value",
+            hovermode="x", legend=dict(orientation="h", y=1.02),
+            margin=dict(l=10, r=10, t=50, b=10),
+            shapes=shapes_p,
+            paper_bgcolor="white", plot_bgcolor="white",
+        )
+
+        # Normalized
+        fig_n = go.Figure()
+        for s in _sensor_columns(nplot) if not nplot.empty else []:
+            fig_n.add_trace(go.Scattergl(x=nplot["cycle"], y=nplot[s], mode="lines", name=s))
+        fig_n.update_layout(
+            title=f"Normalized — {filename}",
+            xaxis_title="Cycle", yaxis_title="Value",
+            hovermode="x", legend=dict(orientation="h", y=1.02),
+            margin=dict(l=10, r=10, t=50, b=10),
+            shapes=shapes_n,
+            paper_bgcolor="white", plot_bgcolor="white",
+        )
+
+        return fig_p, fig_n
+
+================================================================================
+# FILE: src\viz\shared.py
+================================================================================
+# FILE: src/viz/shared.py
+from __future__ import annotations
+import os
+import json
+from pathlib import Path
+from functools import lru_cache
+from typing import Optional, Dict, Any, List
+
+import numpy as np
+import pandas as pd
+
+from src.core.logging import get_logger
+from src.core.config import ProjectCfg
+from src.core.io import ArtifactStore
+
+log = get_logger("viz.shared")
+
+# These are set at runtime via init_context(...)
+PROCESSED_DIR: str = ""
+NORMALIZED_DIR: str = ""
+
+LABEL_MAP   = {0: "normal", 1: "warning", 2: "malfunction"}
+BAND_COLOR  = {
+    0: "rgba(130, 220, 130, 0.28)",   # green
+    1: "rgba(255, 225,  90, 0.30)",   # yellow
+    2: "rgba(255, 120, 120, 0.28)",   # red
+}
+
+def init_context(*, config_dir: str, root: str = ".", malfunction: Optional[str] = None, run_id: Optional[str] = None) -> None:
+    """
+    Resolve run-aware directories for processed and normalized without hard-coding.
+    Preference:
+      - If run_id provided: use it for both stages.
+      - Else: use latest from 'normalized' if available, fallback to 'processed'.
+    """
+    global PROCESSED_DIR, NORMALIZED_DIR
+
+    cfg = ProjectCfg.from_dir(config_dir)
+    mal = (malfunction or ((cfg.parsing or {}).get("malfunction") or "FD000")).upper()
+
+    store = ArtifactStore(root, cfg.paths.model_dump())
+
+    rid_norm = run_id or store.read_latest_pointer("normalized", mal)
+    rid_proc = run_id or store.read_latest_pointer("processed", mal)
+
+    chosen = rid_norm or rid_proc
+    if not chosen:
+        log.warning("No run id found for normalized/processed. The viz will show empty lists.")
+        # still set base dirs to something predictable
+        PROCESSED_DIR  = str(store.stage_base("processed", mal))
+        NORMALIZED_DIR = str(store.stage_base("normalized", mal))
+        return
+
+    # Prefer a single run for both dirs to ensure filename matching
+    p_candidate = store.stage_run_dir("processed",  mal, chosen)
+    n_candidate = store.stage_run_dir("normalized", mal, chosen)
+
+    # If one of them doesn’t exist, try the other known pointer
+    if not p_candidate.exists() and rid_proc and rid_proc != chosen:
+        alt = store.stage_run_dir("processed", mal, rid_proc)
+        if alt.exists(): p_candidate = alt
+    if not n_candidate.exists() and rid_norm and rid_norm != chosen:
+        alt = store.stage_run_dir("normalized", mal, rid_norm)
+        if alt.exists(): n_candidate = alt
+
+    PROCESSED_DIR  = str(p_candidate)
+    NORMALIZED_DIR = str(n_candidate)
+
+    log.info(f"[viz] processed_dir={PROCESSED_DIR}")
+    log.info(f"[viz] normalized_dir={NORMALIZED_DIR}")
+
+def _read_parquet_safe(path: str) -> pd.DataFrame:
+    return pd.read_parquet(path) if path and os.path.exists(path) else pd.DataFrame()
+
+def thin_df(df: pd.DataFrame, max_points: int = 3000) -> pd.DataFrame:
+    n = len(df)
+    if n <= max_points or max_points <= 0:
+        return df
+    step = max(1, n // max_points)
+    return df.iloc[::step].reset_index(drop=True)
+
+def build_label_bands(sub: pd.DataFrame):
+    """Return Plotly 'rect' shapes covering ranges of identical label values (0/1/2)."""
+    if sub.empty or "label" not in sub.columns or "cycle" not in sub.columns:
+        return []
+    s = sub.sort_values("cycle").reset_index(drop=True).copy()
+
+    # Coerce label to integers safely; drop rows with missing labels
+    try:
+        s["label"] = pd.to_numeric(s["label"], errors="coerce").astype("Int64")
+    except Exception:
+        return []
+
+    s = s.dropna(subset=["label"])
+    if s.empty:
+        return []
+
+    runs, last_label, start_cycle = [], None, None
+    for _, row in s.iterrows():
+        lab = int(row["label"])
+        cyc = float(row["cycle"])
+        if last_label is None:
+            last_label, start_cycle = lab, cyc
+        elif lab != last_label:
+            runs.append((start_cycle, cyc, last_label))
+            last_label, start_cycle = lab, cyc
+    if last_label is not None:
+        runs.append((start_cycle, float(s["cycle"].max()) + 1.0, last_label))
+
+    return [
+        dict(type="rect", xref="x", yref="paper",
+             x0=x0, x1=x1, y0=0, y1=1,
+             fillcolor=BAND_COLOR.get(lab, "rgba(150,150,150,0.15)"),
+             line={"width": 0}, layer="below")
+        for x0, x1, lab in runs
+    ]
+
+================================================================================
+# FILE: projects\TURBOFAN\configs\paths.yaml
+================================================================================
+dataset_name: TURBOFAN
+
+paths:
+  raw:         projects/TURBOFAN/raw_data
+  parsed:      projects/TURBOFAN/outputs/data/02_parsed
+  processed:   projects/TURBOFAN/outputs/data/03_processed
+  normalized:  projects/TURBOFAN/outputs/data/04_normalized
+  windows:     projects/TURBOFAN/outputs/data/05_windows
+  plots:       projects/TURBOFAN/outputs/plots
+  scalers:     projects/TURBOFAN/outputs/models         # scaler "models"
+  boundary_models: projects/TURBOFAN/outputs/models     # for other models
+  statistics:  projects/TURBOFAN/outputs/statistics
+
+================================================================================
+# FILE: projects\TURBOFAN\configs\processing.yaml
+================================================================================
+parsing:
+  clear_output: true
+  engine_col: engine_id
+  cycle_col: cycle
+
+  # Choose which malfunction subset to parse (e.g., FD001, FD002, FD003).
+  malfunction: "FD001"
+
+  output:
+    format: parquet
+    filename_template: "engine_{malfunction}_{engine_id}.parquet"
+    directory_template: ""
+
+  files:
+    - patterns: ["train_*.txt", "test_*.txt"]
+      sep: "\\s+"
+      header: null
+      columns: [engine_id, cycle, setting1, setting2, setting3,
+                s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, s19, s20, s21]
+      dtype: {engine_id: int64, cycle: int64}
+      on_bad_lines: "skip"
+
+split:
+  clear_output: true
+  mode: by_engine            # <-- new (default we'll use below)
+  test_engine_ratio: 0.2     # x% of engines go to TEST as full runs
+  # num_test_engines: 30     # (optional) overrides ratio if set
+  train_trim_ratio: 0.6      # q% of each TRAIN engine (first portion only)
+  min_train_cycles: 20       # guardrail so train slices aren’t too tiny
+  reset_cycles: per_file     # per_file | keep | continuous (see notes)
+  seed: 42
+  phases:
+    normal_phase_proportion: 0.6
+    warning_phase_proportion: 0.3
+    malfunction_phase_proportion: 0.1
+  output:
+    filename_template: "engine_{malfunction}_{engine_id}__{split}.parquet"
+
+normalize:
+  clear_output: true
+  method: zscore       # or minmax
+  per_engine: true
+  output:
+    filename_template: "engine_{malfunction}_{engine_id}__{split}.parquet"
+
+windowing:
+  clear_output: true
+  look_back: 100       # legacy name (was length)
+  slide: 1             # legacy name (was stride)
+  future: 0            # legacy name (was target_horizon)
+  output:
+    format: npz        # or parquet
+    filename_template: "engine_{malfunction}_{engine_id}__{split}.npz"
+    directory_template: ""

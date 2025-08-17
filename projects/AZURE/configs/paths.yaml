@@ -1,0 +1,11 @@
+dataset_name: AZURE
+paths:
+  raw:         projects/AZURE/raw_data
+  parsed:      projects/AZURE/outputs/data/02_parsed
+  processed:   projects/AZURE/outputs/data/03_processed
+  normalized:  projects/AZURE/outputs/data/04_normalized
+  windows:     projects/AZURE/outputs/data/05_windows
+  plots:       projects/AZURE/outputs/plots
+  scalers:     projects/AZURE/outputs/models
+  boundary_models: projects/AZURE/outputs/models
+  statistics:  projects/AZURE/outputs/statistics

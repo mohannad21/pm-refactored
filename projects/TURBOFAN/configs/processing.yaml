@@ -1,0 +1,54 @@
+parsing:
+  clear_output: true
+  engine_col: engine_id
+  cycle_col: cycle
+
+  # Choose which malfunction subset to parse (e.g., FD001, FD002, FD003).
+  malfunction: "FD001"
+
+  output:
+    format: parquet
+    filename_template: "engine_{malfunction}_{engine_id}.parquet"
+    directory_template: ""
+
+  files:
+    - patterns: ["train_*.txt", "test_*.txt"]
+      sep: "\\s+"
+      header: null
+      columns: [engine_id, cycle, setting1, setting2, setting3,
+                s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, s19, s20, s21]
+      dtype: {engine_id: int64, cycle: int64}
+      on_bad_lines: "skip"
+
+split:
+  clear_output: true
+  mode: by_engine            # <-- new (default we'll use below)
+  test_engine_ratio: 0.2     # x% of engines go to TEST as full runs
+  # num_test_engines: 30     # (optional) overrides ratio if set
+  train_trim_ratio: 0.6      # q% of each TRAIN engine (first portion only)
+  min_train_cycles: 20       # guardrail so train slices aren’t too tiny
+  reset_cycles: per_file     # per_file | keep | continuous (see notes)
+  seed: 42
+  phases:
+    normal_phase_proportion: 0.6
+    warning_phase_proportion: 0.3
+    malfunction_phase_proportion: 0.1
+  output:
+    filename_template: "engine_{malfunction}_{engine_id}__{split}.parquet"
+
+normalize:
+  clear_output: true
+  method: zscore       # or minmax
+  per_engine: true
+  output:
+    filename_template: "engine_{malfunction}_{engine_id}__{split}.parquet"
+
+windowing:
+  clear_output: true
+  look_back: 100       # legacy name (was length)
+  slide: 1             # legacy name (was stride)
+  future: 0            # legacy name (was target_horizon)
+  output:
+    format: npz        # or parquet
+    filename_template: "engine_{malfunction}_{engine_id}__{split}.npz"
+    directory_template: ""

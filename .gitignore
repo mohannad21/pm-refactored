@@ -1,0 +1,54 @@
+# --- Python basics ---
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+dist/
+build/
+.cache/
+.mypy_cache/
+.pytest_cache/
+
+# --- Virtual envs / local tooling ---
+.venv/
+venv/
+.env
+.env.*
+.envrc
+
+# --- Jupyter / IDE / OS cruft ---
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Project outputs (data + models + stats + plots) ---
+# Generic catch-alls
+outputs/
+**/outputs/
+data/
+**/statistics/
+**/models/
+
+# Explicit project paths (keep if you prefer precision)
+projects/*/outputs/data/
+projects/*/outputs/data/02_parsed/
+projects/*/outputs/data/03_processed/
+projects/*/outputs/data/04_normalized/
+projects/*/outputs/data/05_windows/
+projects/*/outputs/plots/
+projects/*/outputs/models/
+projects/*/outputs/statistics/
+projects/*/notebooks
+# Raw datasets (optional: ignore if you don’t want raw data in git)
+projects/*/raw_data/
+projects/*/datasets/
+
+# Generated artifacts / helpers
+all_implementations.txt
+
+# Node (if any UI bits get added later)
+node_modules/

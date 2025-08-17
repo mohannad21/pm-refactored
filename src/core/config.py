@@ -5,8 +5,6 @@ from pathlib import Path
 import yaml
 import copy
 
-# ---------- pydantic models (same public surface) ----------
-
 class PathsCfg(BaseModel):
     raw: str
     parsed: str
@@ -14,14 +12,14 @@ class PathsCfg(BaseModel):
     normalized: str
     windows: str
     plots: str
-    scalers: str = Field(default="outputs/scalers")
-    boundary_models: str = Field(default="outputs/risk")
+    scalers: str = Field(default="outputs/models")
+    boundary_models: str = Field(default="outputs/models")
+    statistics: str = Field(default="outputs/statistics")
 
 class ProjectCfg(BaseModel):
     dataset_name: str = "TURBOFAN"
     paths: PathsCfg
 
-    # buckets stay flexible; each step reads only what it needs
     parsing: Optional[Dict[str, Any]] = None
     split: Optional[Dict[str, Any]] = None
     normalize: Optional[Dict[str, Any]] = None
@@ -30,10 +28,8 @@ class ProjectCfg(BaseModel):
     forecaster: Optional[Dict[str, Any]] = None
     scoring: Optional[Dict[str, Any]] = None
 
-    # keep the raw merged dict around for stages that need full access
     raw: Dict[str, Any] = Field(default_factory=dict)
 
-    # ---------- loaders ----------
     @staticmethod
     def from_yaml(path: str | Path) -> "ProjectCfg":
         data = _load_yaml(path)
@@ -53,22 +49,18 @@ class ProjectCfg(BaseModel):
     @staticmethod
     def from_dir(dir_path: str | Path) -> "ProjectCfg":
         p = Path(dir_path)
-        # deterministic order; later files override earlier keys
         order = ["paths.yaml", "processing.yaml", "encoder.yaml", "forecaster.yaml", "scoring.yaml"]
         merged: Dict[str, Any] = {}
         for name in order:
             f = p / name
             if f.exists():
                 merged = _deep_merge(merged, _load_yaml(f))
-        # also load any other *.yaml files (after the ordered set)
         for extra in sorted(p.glob("*.yaml")):
             if extra.name not in order:
                 merged = _deep_merge(merged, _load_yaml(extra))
         cfg = ProjectCfg(**merged)
         cfg.raw = merged
         return cfg
-
-# ---------- helpers ----------
 
 def _load_yaml(path: str | Path) -> Dict[str, Any]:
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
@@ -77,7 +69,6 @@ def _load_yaml(path: str | Path) -> Dict[str, Any]:
     return data
 
 def _deep_merge(a: Dict[str, Any], b: Dict[str, Any]) -> Dict[str, Any]:
-    """deep merge dict b into a (returns a new dict). lists/leaf values are replaced."""
     out = copy.deepcopy(a)
     for k, v in b.items():
         if k in out and isinstance(out[k], dict) and isinstance(v, dict):

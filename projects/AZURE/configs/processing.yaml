@@ -1,0 +1,49 @@
+parsing:
+  clear_output: true
+  engine_col: engine_id
+  cycle_col: cycle
+  malfunction: "COMP1"          # ← pick the subset you want here
+  output:
+    format: parquet
+    filename_template: "engine_{malfunction}_{engine_id}.parquet"
+  files:
+    telemetry:   PdM_telemetry.csv
+    errors:      PdM_errors.csv
+    failures:    PdM_failures.csv
+    maintenance: PdM_maint.csv
+    machines:    PdM_machines.csv
+
+split:
+  clear_output: true
+  mode: by_engine
+  test_engine_ratio: 0.2
+  train_trim_ratio: 0.6
+  min_train_cycles: 20
+  reset_cycles: per_file
+  seed: 42
+  phases:
+    normal_phase_proportion: 0.6
+    warning_phase_proportion: 0.3
+    malfunction_phase_proportion: 0.1
+  overwrite_labels: true
+  label_values: { normal: 0, warning: 1, malfunction: 2 }
+  output:
+    # IMPORTANT: keep the DOUBLE underscore before {split}
+    filename_template: "engine_{malfunction}_{engine_id}__{split}.parquet"
+
+normalize:
+  clear_output: true
+  #method: zscore
+  method: Else
+  per_engine: True
+  output:
+    filename_template: "engine_{malfunction}_{engine_id}__{split}.parquet"
+
+windowing:
+  clear_output: true
+  look_back: 100
+  slide: 1
+  future: 0
+  output:
+    format: npz
+    filename_template: "engine_{malfunction}_{engine_id}__{split}.npz"

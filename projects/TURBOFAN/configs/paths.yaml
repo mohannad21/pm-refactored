@@ -1,0 +1,12 @@
+dataset_name: TURBOFAN
+
+paths:
+  raw:         projects/TURBOFAN/raw_data
+  parsed:      projects/TURBOFAN/outputs/data/02_parsed
+  processed:   projects/TURBOFAN/outputs/data/03_processed
+  normalized:  projects/TURBOFAN/outputs/data/04_normalized
+  windows:     projects/TURBOFAN/outputs/data/05_windows
+  plots:       projects/TURBOFAN/outputs/plots
+  scalers:     projects/TURBOFAN/outputs/models         # scaler "models"
+  boundary_models: projects/TURBOFAN/outputs/models     # for other models
+  statistics:  projects/TURBOFAN/outputs/statistics
